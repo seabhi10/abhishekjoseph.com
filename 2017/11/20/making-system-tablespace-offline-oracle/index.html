@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making System tablespace Offline – Oracle · Abhishek Joseph</title>
+<meta name="description" content="If you search the Oracle documentation it says that you cannot bring the system tablespace offline. However, here is a way to do it — – Each tablespace is assig">
+<link rel="canonical" href="https://abhishekjoseph.com/2017/11/20/making-system-tablespace-offline-oracle/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>Making System tablespace Offline – Oracle</h1><p class="meta"><time datetime="2017-11-20T07:40:26+00:00">20 November 2017</time> · <a href="/category/oracle/">Oracle</a>, <a href="/category/technology/">Technology</a></p><div class="content"><p>If you search the Oracle documentation it says that you cannot bring the system tablespace offline.<br/>
+However, here is a way to do it —</p>
+<p>– Each tablespace is assigned one or more datafile. You can bring the datafile offline.<br/>
+In the below case, I have deleted the system datafile and trying to start the database.</p>
+<p>&gt;&gt;<br/>
+ORACLE instance started.</p>
+<p>Total System Global Area 1068937216 bytes<br/>
+Fixed Size 2182592 bytes<br/>
+Variable Size 335544896 bytes<br/>
+Database Buffers 725614592 bytes<br/>
+Redo Buffers 5595136 bytes<br/>
+Database mounted.<br/>
+ORA-01157: cannot identify/lock data file 1 – see DBWR trace file<br/>
+ORA-01110: data file 1: ‘C:\ORACLE\ORADATA\WINDEV\SYSTEM01.ODF’</p>
+<p> </p>
+<p>SQL&gt; alter database datafile 1 offline;</p>
+<p>Database altered.</p>
+<p>and then you can bring it back up using the same datafile.</p>
+<p>In my case, i have done a rman restore of the tablespace.</p>
+<p>SQL&gt; alter database open;<br/>
+alter database open<br/>
+*<br/>
+ERROR at line 1:<br/>
+ORA-01147: SYSTEM tablespace file 1 is offline<br/>
+ORA-01110: data file 1: ‘C:\ORACLE\ORADATA\WINDEV\SYSTEM01.ODF’</p>
+<p> </p>
+<p>SQL&gt; alter database datafile 1 online;</p>
+<p>Database altered.</p>
+<p>SQL&gt; alter database open;</p>
+<p>Database altered.</p>
+<p>SQL&gt;</p>
+</div></article><nav class="pager"><a class="prev" href="/2017/11/15/em-dbconsole-not-starting-and-giving-net-helpmsg-3547/">← EM dbconsole not starting and giving NET HELPMSG 3547</a><a class="next" href="/2018/02/14/why-are-database-consultants-so-important/">Why are Database consultants so important →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

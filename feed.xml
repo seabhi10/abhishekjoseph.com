@@ -1,0 +1,660 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Abhishek Joseph</title><link>https://abhishekjoseph.com/</link><description>Personal blog of Abhishek Joseph</description><language>en</language>
+<item><title>Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database</title><link>https://abhishekjoseph.com/2022/10/12/moving-blob-data-from-apex-oraclecorp-com-to-apex-on-autonomous-database/</link><guid isPermaLink="true">https://abhishekjoseph.com/2022/10/12/moving-blob-data-from-apex-oraclecorp-com-to-apex-on-autonomous-database/</guid><pubDate>Wed, 12 Oct 2022 11:41:37 +0000</pubDate><description>Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database The below steps would work for less data may be 1-2Gb. Step 1: Go to Data Workshop as show below Step 2: Once inside Data workshop, you XML to unload the data to your desktop. Step 3 : if you want you can zip the file if the fi</description><content:encoded><![CDATA[
+<p class="wp-block-paragraph">Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database</p>
+<p class="wp-block-paragraph">The below steps would work for less data may  be 1-2Gb.</p>
+<p class="wp-block-paragraph"><strong>Step 1:</strong> Go to Data Workshop as show below</p>
+<figure class="wp-block-image size-large"><a href="/assets/images/screen-shot-2022-10-12-at-10.26.29-pm.png"><img alt="" class="wp-image-276" height="1023" loading="lazy" src="https://abhishekjoseph.com/assets/images/screen-shot-2022-10-12-at-10.26.29-pm.png" width="714"/></a></figure>
+<p class="wp-block-paragraph"><strong>Step 2:</strong> Once inside Data workshop, you XML to unload the data to your desktop.</p>
+<p class="wp-block-paragraph"><strong>Step 3</strong>: if you want you can zip the file if the file size is huge. In these cases it will zip to 60-80%, which is really good.</p>
+<p class="wp-block-paragraph"><strong>Step 4</strong>: Go to the new Apex where you want to upload the file.</p>
+<p class="wp-block-paragraph"><strong>Step 5:</strong> Under your workspace, choose “Shared Components”</p>
+<p class="wp-block-paragraph"><strong>Step 6</strong>: Goto “Static Application Files”</p>
+<p class="wp-block-paragraph"><strong>Step 7</strong>: Upload your zip file here</p>
+<p class="wp-block-paragraph"><strong>Step 8</strong>: Once uploaded you will be able to see your file in</p>
+<p class="wp-block-paragraph">select * from apex_application_files</p>
+<p class="wp-block-paragraph">this will confirm that the file has been uploaded in the Apex folder.</p>
+<p class="wp-block-paragraph"><strong>Step 9</strong>: create procedure as shown below</p>
+<pre class="wp-block-preformatted">    create or replace procedure load_xml_to_existing_table(
+    p_xml_content blob,
+    p_table_name  varchar2,
+    p_table_owner varchar2 default sys_context('userenv','current_user' ))
+is
+    l_clob                    clob;
+
+    l_ins_ctx                 dbms_xmlstore.ctxType;
+    l_rows                    number;
+    l_date_format             varchar2(255); 
+
+    l_nls_date_format         varchar2(255);
+    l_nls_timestamp_format    varchar2(255);
+    l_nls_timestamp_tz_format varchar2(255);
+
+    c_nls_date_format         varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss."000"';
+    c_nls_timestamp_format    varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss.FF3';
+    c_nls_timestamp_tz_format varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss.FF3 TZR';
+
+    procedure convert_to_clob is
+        l_dest_offset  number := 1;
+        l_src_offset   number := 1;
+        l_lang_context number := dbms_lob.default_lang_ctx;
+        l_warning      number;
+    begin
+        dbms_lob.createtemporary ( l_clob, true );
+
+        dbms_lob.converttoclob(
+            dest_lob      =&gt; l_clob,
+            src_blob      =&gt; p_xml_content,
+            amount        =&gt; dbms_lob.lobmaxsize,
+            dest_offset   =&gt; l_dest_offset,
+            src_offset    =&gt; l_src_offset,
+            blob_csid     =&gt; nls_charset_id('AL32UTF8'),
+            lang_context  =&gt; l_lang_context,
+            warning       =&gt; l_warning );
+
+    end convert_to_clob;
+
+begin
+    convert_to_clob;    
+
+    for c1 in (
+        select parameter, value
+          from nls_session_parameters
+         where parameter in ('NLS_DATE_FORMAT',
+                             'NLS_TIMESTAMP_FORMAT',
+                             'NLS_TIMESTAMP_TZ_FORMAT')) 
+    loop
+        if c1.parameter = 'NLS_DATE_FORMAT'            then 
+            l_nls_date_format         := c1.value;
+        elsif c1.parameter = 'NLS_TIMESTAMP_FORMAT'    then 
+            l_nls_timestamp_format    := c1.value;
+        elsif c1.parameter = 'NLS_TIMESTAMP_TZ_FORMAT' then 
+            l_nls_timestamp_tz_format := c1.value;
+        end if;
+    end loop;
+
+    dbms_session.set_nls( 'NLS_DATE_FORMAT',         
+                          '''' || c_nls_date_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_FORMAT',    
+                          '''' || c_nls_timestamp_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_TZ_FORMAT', 
+                          '''' || c_nls_timestamp_tz_format || '''');
+
+    l_ins_ctx := dbms_xmlstore.newContext( 
+                                   dbms_assert.enquote_name( p_table_owner ) || '.' || 
+                                   dbms_assert.enquote_name( p_table_name ) );
+
+    dbms_xmlstore.setrowtag( l_ins_ctx, 'ROW' );
+    l_rows := dbms_xmlstore.insertxml( l_ins_ctx, l_clob );
+    dbms_xmlstore.closecontext( l_ins_ctx );
+
+    dbms_session.set_nls( 'NLS_DATE_FORMAT',         
+                          '''' || l_nls_date_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_FORMAT',    
+                          '''' || l_nls_timestamp_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_TZ_FORMAT', 
+                          '''' || l_nls_timestamp_tz_format || '''');
+
+    if dbms_lob.istemporary( l_clob ) = 1 then
+        dbms_lob.freetemporary( l_clob );
+    end if;
+end load_xml_to_existing_table;
+</pre>
+<p class="wp-block-paragraph"></p>
+<div class="wp-block-syntaxhighlighter-code"><pre class="brush: plain; notranslate">
+declare
+    l_blob blob;
+begin
+    select blob_content
+      into l_blob
+      from apex_application_files
+     where name = :PX_XML_FILE;
+
+    load_xml_to_existing_table( 
+        p_table_name =&gt; :PX_TABLE, 
+        p_xml_content =&gt; l_blob );
+end;
+
+</pre></div>
+<p class="wp-block-paragraph"><strong>Step 10</strong>: Initiate the procedure using the below code. Pass your file name and the table in which you want to insert the data.</p>
+<div class="wp-block-syntaxhighlighter-code"><pre class="brush: plain; notranslate">
+declare
+    l_blob blob;
+begin
+    select blob_content
+      into l_blob
+      from apex_application_files
+     where name = :PX_XML_FILE;
+
+    load_xml_to_existing_table( 
+        p_table_name =&gt; :PX_TABLE, 
+        p_xml_content =&gt; l_blob );
+end;
+
+</pre></div>
+<p class="wp-block-paragraph">Step 11: Query the table to see if the load has completed. <strong>Finish</strong>.</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">reference: <a href="https://blogs.oracle.com/apex/post/load-data-into-existing-tables-with-apex-191" rel="nofollow">https://blogs.oracle.com/apex/post/load-data-into-existing-tables-with-apex-191</a></p>
+<p class="wp-block-paragraph"></p>
+]]></content:encoded></item>
+<item><title>Human Tendency to make one sided comparisons</title><link>https://abhishekjoseph.com/2021/09/12/human-tendency-to-make-one-sided-comparisons/</link><guid isPermaLink="true">https://abhishekjoseph.com/2021/09/12/human-tendency-to-make-one-sided-comparisons/</guid><pubDate>Sun, 12 Sep 2021 00:18:43 +0000</pubDate><description>A few months ago, I was talking to a friend over a beer and mid-conversation with him, I remember thinking: “Wow, this guy is so freaking awesome” This person is a Data Scientist, running his own company, so basically does amazing work, solving real world data problems, amplifying them and providing</description><content:encoded><![CDATA[
+<p class="wp-block-paragraph">A few months ago, I was talking to a friend over a beer and mid-conversation with him, I remember thinking:</p>
+<p class="wp-block-paragraph">“Wow, this guy is so freaking awesome”</p>
+<p class="wp-block-paragraph">This person is a Data Scientist, running his own company, so basically does amazing work, solving real world data problems, amplifying them and providing future insights (I love it !!) and on top of that “shit loads of money”.</p>
+<p class="wp-block-paragraph">I remember feeling jealous, that I wasn’t nearly as close to him professionally. I wished I could be a Data Scientist with my own startup.</p>
+<p class="wp-block-paragraph">Over the conversation, we ended up talking a bit about Health in general.</p>
+<p class="wp-block-paragraph">It turns out, he has some major health concerns – he’s got Diabetes, has frequent back aches, doesn’t exercise, no walking/jogging and mostly spends his time what he boasts as partying and hanging out with his friends.</p>
+<p class="wp-block-paragraph">Now, the purpose of this article is not to judge the person for not focusing on his health; it’s to point out the fundamental human tendency to make one-sided comparisons.</p>
+<p class="wp-block-paragraph">We look at the positive aspects of people – the things we like about them: some are cooler than you, some have more muscle, some beat you in all fronts, and we compare their strengths to our weaknesses: I’m not as cool, I’m not as rich, I’m not as fit…</p>
+<p class="wp-block-paragraph">Let me be blunt: <strong>sometimes we are RIGHT</strong> – sometimes we’re not doing well in that aspect of life at all. In that case, it makes perfect sense to <strong>take a pause and fix that part of ourselves</strong>.</p>
+<p class="wp-block-paragraph">But often, you’re doing fine in that area, and these differences are just a result of different priorities, interests and different motivations.</p>
+<p class="wp-block-paragraph"><strong>The grass is always greener on the other side.</strong></p>
+<p class="wp-block-paragraph">When you make these half comparisons, the grass often looks greener on the other side.</p>
+<p class="wp-block-paragraph"><strong>You’re comparing someone’s best aspect or number 1 priority to something that’s only of average importance to you.</strong></p>
+<p class="wp-block-paragraph">If I compare my finances with many people here in Sydney, I’d lose, big time. There are so many millionaires here, and I’m not even close to that.</p>
+<p class="wp-block-paragraph">If I compare my body to a bodybuilder, I’d feel small. Some of them have more muscle in their legs than I have in my entire body.</p>
+<p class="wp-block-paragraph">This is where shortsightedness comes in. We get dazzled by the part of other people we feel amazed by (or the ones we feel that we lack), and would happily exchange it with them.</p>
+<p class="wp-block-paragraph"><strong>The grass often isn’t actually greener on the other side. It only looks greener because you choose to look at the parts of it that is greener.</strong></p>
+<p class="wp-block-paragraph">If you take a bodybuilder as an example: he’s strong, fit, and good looking. You’re good looking too, but not as godlike or as muscular as him.</p>
+<p class="wp-block-paragraph"><strong><u>But would you exchange lives with him?</u></strong></p>
+<p class="wp-block-paragraph">The point I’m getting to is, you need to look at the complete picture.</p>
+<p class="wp-block-paragraph">If you only see a popular kid and an unpopular kid, you will no doubt conclude that the popular kid was ahead of the game.</p>
+<p class="wp-block-paragraph">Now, this is not to say that all people are equal because everyone has different strengths and weaknesses.</p>
+<p class="wp-block-paragraph">Some people are better than others, either because they were born that way (IQ, temperament, etc.) or they worked for it.</p>
+<p class="wp-block-paragraph">If someone is richer, younger, healthier, happier, and more connected than you – and achieved it themselves – <strong><u>hell yeah he’s better and the grass is legitimately greener on the other side –</u></strong> (<strong>you should take some notes from him</strong>!)</p>
+<p class="wp-block-paragraph">(In fact, you should take some notes from everyone who’s worked to be great at something – after all, despite his lack of youth, Buffett can teach everyone quite a bit about acquisitions, the bodybuilder can give you some tips on your form even though he may not know much about anything else.)</p>
+<p class="wp-block-paragraph">But, in most cases, it’s fake greenery – the result of the myopic vision of your mind, where you only see the glory and not the sacrifice, only see the pros and not the cons, and only see the part of land where the grass is watered well and ignore the regions where it’s cracking out of dryness.</p>
+<p class="wp-block-paragraph"><strong>Comparisons with other people are inherently biased.</strong></p>
+<p class="wp-block-paragraph">From the above, we can reasonably conclude that it’s not possible for us to compare ourselves with others because we don’t know their lives that well.</p>
+<p class="wp-block-paragraph">We know the things they’re doing well in – where they’re kicking ass, but we don’t know where they’re failing, the challenges they’re facing, or what things they’ve neglected for a while (those parts of them are much less visible and they don’t talk about them as much).</p>
+<p class="wp-block-paragraph">Because you don’t know the darker sides of their life, you cannot make a complete comparison.</p>
+<p class="wp-block-paragraph"><strong>There’s nothing wrong with being inspired by other people, but…</strong></p>
+<p class="wp-block-paragraph"><strong><u>You can only compare you to yourself from the past.</u></strong></p>
+<p class="wp-block-paragraph">Your only true comparison you can make is with yourself – 1, 5, 10 years ago.</p>
+<p class="wp-block-paragraph">This is because, with your own self, you see the full picture.</p>
+<p class="wp-block-paragraph">Where were you one year ago and where are you now?</p>
+<p class="wp-block-paragraph">If you were deeply in debt last year and now your net worth is $0 (i.e., debt-free) – you’ve done well. You’ve grown.</p>
+<p class="wp-block-paragraph"><strong>The real metric is what you have divided by what you started with. Are you growing? And are you happy with the rate of growth?</strong><strong></strong></p>
+<p class="wp-block-paragraph">At the end of the day, you can only work with what you have, so it’s only fair to measure progress with yourself.</p>
+<p class="wp-block-paragraph"><strong>The next time you start comparing, ask yourselves this question: “Would you exchange lives with that person?”. If the answer is No, don’t be jealous, well if the answer is Yes, then instead of being jealous, be inspired and motivated (and start taking notes).</strong></p>
+]]></content:encoded></item>
+<item><title>Things which inspire you !!</title><link>https://abhishekjoseph.com/2021/08/20/things-which-inspire-you/</link><guid isPermaLink="true">https://abhishekjoseph.com/2021/08/20/things-which-inspire-you/</guid><pubDate>Fri, 20 Aug 2021 00:49:52 +0000</pubDate><description></description><content:encoded><![CDATA[
+<figure class="wp-block-image size-large"><a href="/assets/images/thanks-sathish-1.jpeg"><img alt="" class="wp-image-265" height="711" loading="lazy" src="https://abhishekjoseph.com/assets/images/thanks-sathish-1.jpeg" width="919"/></a></figure>
+]]></content:encoded></item>
+<item><title>Copy user from an existing user account (Oracle)</title><link>https://abhishekjoseph.com/2021/08/19/copy-user-from-an-existing-user-account-oracle/</link><guid isPermaLink="true">https://abhishekjoseph.com/2021/08/19/copy-user-from-an-existing-user-account-oracle/</guid><pubDate>Thu, 19 Aug 2021 05:50:10 +0000</pubDate><description>Connect to target database and execute with DBA privileges Example for user “USER1” – Make sure to put the username in uppercase. EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’PRETTY’,TRUE); EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’SQLTERMINAT</description><content:encoded><![CDATA[
+<p class="wp-block-paragraph"><strong>Connect to target database and execute with DBA privileges</strong></p>
+<p class="wp-block-paragraph">Example for user “USER1” – Make sure to put the username in uppercase.</p>
+<p class="wp-block-paragraph">EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’PRETTY’,TRUE);<br/>EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’SQLTERMINATOR’,TRUE);</p>
+<p class="wp-block-paragraph">set longchunksize 20000 pagesize 0 feedback off verify off trimspool on<br/>column Extracted_DDL format a1000</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">undefine User_in_Uppercase;</p>
+<p class="wp-block-paragraph">set linesize 1000<br/>set long 2000000000<br/>select (case<br/>when ((select count(<em>) from dba_users where username = ‘&amp;&amp;User_in_Uppercase’ and profile &lt;&gt; ‘DEFAULT’) &gt; 0) then chr(10)||’ — Note: Profile’||(select dbms_metadata.get_ddl(‘PROFILE’, u.profile) AS ddl from dba_users u where u.username = ‘&amp;User_in_Uppercase’) else to_clob (chr(10)||’ — Note: Default profile, no need to create!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_users<br/>where username = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Create user statement’||dbms_metadata.get_ddl (‘USER’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: User not found!’)<br/>end ) Extracted_DDL from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(<em>) from dba_ts_quotas where username = ‘&amp;User_in_Uppercase’) &gt; 0) then ‘ — Note: TBS quota’||dbms_metadata.get_granted_ddl( ‘TABLESPACE_QUOTA’, ‘&amp;User_in_Uppercase’) else to_clob (chr(10)||’ — Note: No TS Quotas found!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_role_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Roles’||dbms_metadata.get_granted_ddl (‘ROLE_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No granted Roles found!’)<br/>end ) from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(<em>) from V$PWFILE_USERS where username = ‘&amp;User_in_Uppercase’ and SYSDBA=’TRUE’) &gt; 0) then ‘ — Note: sysdba’||chr(10)||to_clob (‘ GRANT SYSDBA TO ‘||'”‘||’&amp;User_in_Uppercase’||'”‘||’;’) else to_clob (chr(10)||’ — Note: No sysdba administrative Privilege found!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_sys_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: System Privileges’||dbms_metadata.get_granted_ddl (‘SYSTEM_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No System Privileges found!’)<br/>end ) from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(*)<br/>from dba_tab_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Object Privileges’||dbms_metadata.get_granted_ddl (‘OBJECT_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No Object Privileges found!’)<br/>end ) from dual</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">Use the output of the above script to create your new user. All Done !!!!</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"><a href="https://community.oracle.com/tech/developers/discussion/826744/how-to-get-ddl-of-users-and-roles" rel="nofollow">https://community.oracle.com/tech/developers/discussion/826744/how-to-get-ddl-of-users-and-roles</a></p>
+<p class="wp-block-paragraph"><a href="https://oracle-base.com/dba/script?category=script_creation&amp;file=user_ddl.sql" rel="nofollow">https://oracle-base.com/dba/script?category=script_creation&amp;file=user_ddl.sql</a></p>
+<amp-fit-text height="80" layout="fixed-height" max-font-size="72" min-font-size="6"><p class="wp-block-paragraph"> </p></amp-fit-text>
+]]></content:encoded></item>
+<item><title>Feedback after Meditation</title><link>https://abhishekjoseph.com/2020/01/18/feedback-after-meditation/</link><guid isPermaLink="true">https://abhishekjoseph.com/2020/01/18/feedback-after-meditation/</guid><pubDate>Sat, 18 Jan 2020 03:47:38 +0000</pubDate><description>I can see a lot of people on social media telling everybody else that meditation is awesome and they are loving it. They claim that you can see the positive results of meditation on their minds and body. I wanted to start meditation or at least give it a try. I was searching through content on the w</description><content:encoded><![CDATA[<p>I can see a lot of people on social media telling everybody else that meditation is awesome and they are loving it. They claim that you can see the positive results of meditation on their minds and body. I wanted to start meditation or at least give it a try. I was searching through content on the web and came across <a href="https://www.youtube.com/watch?v=mMMerxh_12U&amp;feature=emb_logo">this video on YouTube</a>, which looked simple and straight forward for beginners.</p>
+<p>The video explains that we should meditate for at least a month before we can see the results. To keep myself accountable, I will post here that I am starting meditation today i.e. 18-Jan-2020. I will provide my feedback after a month and let you know how I feel.</p>
+<p>All the best 🙂</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Angry customers/feedback, Who/What are they?</title><link>https://abhishekjoseph.com/2018/02/16/angry-customers-feedback-who-what-are-they/</link><guid isPermaLink="true">https://abhishekjoseph.com/2018/02/16/angry-customers-feedback-who-what-are-they/</guid><pubDate>Fri, 16 Feb 2018 04:23:12 +0000</pubDate><description>Team across the spectrum should realize that “Angry customers/feedbacks” are a goldmine for you and for your team. They are providing feedback, what your a) Development Team b) Quality Team c) Product Owners d) and thousands or millions of other customers could not provide (basically they just skipp</description><content:encoded><![CDATA[<p>Team across the spectrum should realize that “Angry customers/feedbacks” are a goldmine for you and for your team.</p>
+<p>They are providing feedback, what your</p>
+<p>a) Development Team</p>
+<p>b) Quality Team</p>
+<p>c) Product Owners</p>
+<p>d) and thousands or millions of other customers could not provide (basically they just skipped it when they were irritated).</p>
+<p>So next time welcome your angry customer/feedback, listen to the whole story and identify what’s broken and can be fixed.</p>
+]]></content:encoded></item>
+<item><title>Why are Database consultants so important</title><link>https://abhishekjoseph.com/2018/02/14/why-are-database-consultants-so-important/</link><guid isPermaLink="true">https://abhishekjoseph.com/2018/02/14/why-are-database-consultants-so-important/</guid><pubDate>Wed, 14 Feb 2018 01:21:20 +0000</pubDate><description>One of the most common mistakes that organizations/teams make is not hiring a Database Consultant at the start of the project. You might think that this is such a silly mistake and people should not do it, however trust me, they don’t and they do it again and again. At the start of the project most </description><content:encoded><![CDATA[<p> </p>
+<p>One of the most common mistakes that organizations/teams make is <strong>not</strong> hiring a <strong>Database Consultant</strong> at the start of the project.</p>
+<p>You might think that this is such a silly mistake and people should not do it, however trust me, they don’t and they do it again and again.</p>
+<p>At the start of the project most of the times the team just want to hire a UI expert and want to start asap. The UI person creates a webpage and the associated events and later realizes that he/she needs to store the data somewhere (wow!!!) and creates a table and this activity goes on for every page or click the UI person is creating.</p>
+<p>This leads to a Database design which is neither scalable, compatible and you can just imagine the performance and latency issues that you will get into.</p>
+<p><span style="text-decoration:underline;"><strong>Solution:</strong></span></p>
+<p>Database design is the foundation of a well-performing database.</p>
+<p>Would you ever consider building a house without a blueprint? The foundation to your Applications, Interfaces and Systems is the <span style="text-decoration:underline;"><strong>database</strong></span>. To ensure that your database will be a good foundation for your applications and programs that rely on it, build it right in the beginning.</p>
+<p>What Organizations need to do is to hire a Database consultant at the start of the project and let him design and decide the Data model and the Architecture. If there are budget constraints, at least get .5 FTE from some other project for some time and let him design the Database keeping in mind the environment you are working on. Trust me, this will go a long way for your application. Applications which are designed in such a manner can withstand latency, scalability, availability and compatibility issues in far better manner than others.</p>
+<p>The benefits of building it right are many. Just as you would never consider building a house without thoughtful design and planning, so should you approach database design. Imagine the building architect who is designing to your specifications. You’ll be asked questions like <em>“How will you use this?”</em>, <em>“What are your future plans?”, “What do you want this to look like?”, “How do you want it to work?”</em> Asking these same questions when you’re building a database will give you the same usability and “livability” that you’ll get out of a well-designed house.</p>
+<p>Properly tuned and deployed Database designs will go a very long way toward ensuring your database environment is functioning at optimal levels. It also ensures that all your stakeholders your Technical architects, DBAs, UI team, Domain managers, users and even business intelligence and applications teams are aligned and working together efficiently.</p>
+<p>Happy Designing !!!!</p>
+]]></content:encoded></item>
+<item><title>Making System tablespace Offline – Oracle</title><link>https://abhishekjoseph.com/2017/11/20/making-system-tablespace-offline-oracle/</link><guid isPermaLink="true">https://abhishekjoseph.com/2017/11/20/making-system-tablespace-offline-oracle/</guid><pubDate>Mon, 20 Nov 2017 07:40:26 +0000</pubDate><description>If you search the Oracle documentation it says that you cannot bring the system tablespace offline. However, here is a way to do it — – Each tablespace is assigned one or more datafile. You can bring the datafile offline. In the below case, I have deleted the system datafile and trying to start the </description><content:encoded><![CDATA[<p>If you search the Oracle documentation it says that you cannot bring the system tablespace offline.<br/>
+However, here is a way to do it —</p>
+<p>– Each tablespace is assigned one or more datafile. You can bring the datafile offline.<br/>
+In the below case, I have deleted the system datafile and trying to start the database.</p>
+<p>&gt;&gt;<br/>
+ORACLE instance started.</p>
+<p>Total System Global Area 1068937216 bytes<br/>
+Fixed Size 2182592 bytes<br/>
+Variable Size 335544896 bytes<br/>
+Database Buffers 725614592 bytes<br/>
+Redo Buffers 5595136 bytes<br/>
+Database mounted.<br/>
+ORA-01157: cannot identify/lock data file 1 – see DBWR trace file<br/>
+ORA-01110: data file 1: ‘C:\ORACLE\ORADATA\WINDEV\SYSTEM01.ODF’</p>
+<p> </p>
+<p>SQL&gt; alter database datafile 1 offline;</p>
+<p>Database altered.</p>
+<p>and then you can bring it back up using the same datafile.</p>
+<p>In my case, i have done a rman restore of the tablespace.</p>
+<p>SQL&gt; alter database open;<br/>
+alter database open<br/>
+*<br/>
+ERROR at line 1:<br/>
+ORA-01147: SYSTEM tablespace file 1 is offline<br/>
+ORA-01110: data file 1: ‘C:\ORACLE\ORADATA\WINDEV\SYSTEM01.ODF’</p>
+<p> </p>
+<p>SQL&gt; alter database datafile 1 online;</p>
+<p>Database altered.</p>
+<p>SQL&gt; alter database open;</p>
+<p>Database altered.</p>
+<p>SQL&gt;</p>
+]]></content:encoded></item>
+<item><title>EM dbconsole not starting and giving NET HELPMSG 3547</title><link>https://abhishekjoseph.com/2017/11/15/em-dbconsole-not-starting-and-giving-net-helpmsg-3547/</link><guid isPermaLink="true">https://abhishekjoseph.com/2017/11/15/em-dbconsole-not-starting-and-giving-net-helpmsg-3547/</guid><pubDate>Wed, 15 Nov 2017 17:36:40 +0000</pubDate><description>Here are the steps you can use to check if you face problems with EM DB Consle Database version : 11.2.0.0.2 standard edition EM DB Console not working. 1) check the status of dbconsole as follows C:\WINDOWS\system32&gt;emctl status dbconsole 2) Try to start the dbconsole C:\WINDOWS\system32&gt;emctl star</description><content:encoded><![CDATA[<p> </p>
+<p>Here are the steps you can use to check if you face problems with EM DB Consle</p>
+<p>Database version : 11.2.0.0.2 standard edition</p>
+<p>EM DB Console not working.</p>
+<p>1) check the status of dbconsole as follows</p>
+<p>C:\WINDOWS\system32&gt;emctl status dbconsole</p>
+<p>2) Try to start the dbconsole</p>
+<p>C:\WINDOWS\system32&gt;emctl start dbconsole</p>
+<p>if the dbconsole cannot be started, sometimes this problem may occur because SYSMAN and DBSNMP users are locked, so check their account status</p>
+<p>C:\WINDOWS\system32&gt;sqlplus / as sysdba</p>
+<p>SQL&gt; select username,account_status from dba_users;</p>
+<p>USERNAME ACCOUNT_STATUS<br/>
+—————————— ——————————–<br/>
+OUTLN                                            OPEN<br/>
+MGMT_VIEW                                 OPEN<br/>
+SYS                                                   OPEN<br/>
+SYSTEM                                           OPEN<br/>
+DBSNMP                                         OPEN<br/>
+SYSMAN                                          OPEN<br/>
+DIP                                                   EXPIRED &amp; LOCKED<br/>
+ORACLE_OCM                                EXPIRED &amp; LOCKED<br/>
+APPQOSSYS                                    EXPIRED &amp; LOCKED</p>
+<p>so from above, its clear that both the user accounts are open</p>
+<p>5) Check if agent is running or not</p>
+<p>C:\WINDOWS\system32&gt;emctl status agent</p>
+<p>6) If the agent is not running try to start it</p>
+<p>C:\WINDOWS\system32&gt;emctl start agent</p>
+<p>sometimes you get the message NET HELPMSG 2185</p>
+<p>C:\WINDOWS\system32&gt;NET HELPMSG 2185</p>
+<p>The service name is invalid.<br/>
+EXPLANATION</p>
+<p>You tried to start a service that is not configured on this system.</p>
+<p>ACTION</p>
+<p>Check the spelling of the service name or check the configuration information for the service using<br/>
+the Services option from Server Manager.</p>
+<p>Eventually recreate the repository please remember that recreating the repository will not impact your database functionality</p>
+<p>before recreating, make sure you have the following information with you<br/>
+Database hostname<br/>
+Database SID<br/>
+Listener port number<br/>
+password for SYS user<br/>
+password for DBSNMP user<br/>
+password for SYSMAN user<br/>
+also, it is important that DBSNMP and SYSMAN user’s account should be opened</p>
+<p> </p>
+<p>C:\WINDOWS\system32&gt;emca -config dbcontrol db -repos recreate -silent -DB_UNIQUE_NAME WINDEV -PORT 1521 -EM_HOME C:\oracle\11g\R2 -LISTENER LISTENER -SERVICE_NAME WINDEV -SID WINDEV -ORACLE_HOME C:\oracle\11g\R2 -HOST HP -LISTENER_OH C:\oracle\11g\R2 -DBCONTROL_HTTP_PORT 1159 -DBSNMP_PWD oracle -SYSMAN_PWD oracle -SYS_PWD oracle</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>AWSCLI installtions issues</title><link>https://abhishekjoseph.com/2017/04/14/awscli-installtions-issues/</link><guid isPermaLink="true">https://abhishekjoseph.com/2017/04/14/awscli-installtions-issues/</guid><pubDate>Fri, 14 Apr 2017 12:11:52 +0000</pubDate><description>In case you are trying to install awscli and using cygwin and getting errors. One of the errors that I encountered was aws –version &gt; C:\windows-style-path-to-anaconda\python.exe: can’t open file &gt; ‘cygdrive/c/cygdrive-style-path-to-anaconda/Scripts/aws’: ——————- The problem is that you have install</description><content:encoded><![CDATA[<p>In case you are trying to install awscli and using cygwin and getting errors.<br/>
+One of the errors that I encountered was<br/>
+aws –version<br/>
+&gt; C:\windows-style-path-to-anaconda\python.exe: can’t open file &gt; ‘cygdrive/c/cygdrive-style-path-to-anaconda/Scripts/aws’:<br/>
+——————-</p>
+<p>The problem is that you have installed awscli in your other python installation, could be windows anaconda.<br/>
+The installation has to be there in cygwin<br/>
+The solution is to install python and pip inside cygwin: Use the below commands</p>
+<p>pip uninstall awscli<br/>
+wget rawgit.com/transcode-open/apt-cyg/master/apt-cyg<br/>
+install apt-cyg /bin<br/>
+apt-cyg install python<br/>
+wget <a href="https://bootstrap.pypa.io/get-pip.py" rel="nofollow">https://bootstrap.pypa.io/get-pip.py</a><br/>
+python get-pip.py<br/>
+pip install awscli</p>
+<p>reference:<br/>
+<a href="http://stackoverflow.com/questions/37149718/aws-cli-in-cygwin-how-to-clean-up-differences-in-windows-and-cygwin-style-path" rel="nofollow">http://stackoverflow.com/questions/37149718/aws-cli-in-cygwin-how-to-clean-up-differences-in-windows-and-cygwin-style-path</a></p>
+]]></content:encoded></item>
+<item><title>Troubleshooting WebSphere MQ when connecting through Oracle Database gateway</title><link>https://abhishekjoseph.com/2016/12/18/troubleshooting-websphere-mq-when-connecting-through-oracle-database-gateway/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/12/18/troubleshooting-websphere-mq-when-connecting-through-oracle-database-gateway/</guid><pubDate>Sun, 18 Dec 2016 07:48:09 +0000</pubDate><description>M any times, you have the infrastructure team Install and setup WebSphere MQ in your servers and then as an Architect when you try to move data across servers through these MQs you face a lot of issues. Here I am not going to talk about troubleshooting any specific errors, however I will tell you th</description><content:encoded><![CDATA[<p><strong><img alt="oracle" class="alignnone size-full wp-image-212" height="431" loading="lazy" src="https://abhishekjoseph.com/assets/images/oracle.png" width="776"/></strong></p>
+<p><strong>M</strong>any times, you have the infrastructure team Install and setup WebSphere MQ in your servers and then as an Architect when you try to move data across servers through these MQs you face a lot of issues.</p>
+<p>Here I am not going to talk about troubleshooting any specific errors, however I will tell you the steps to do generic troubleshooting for a WebSphere MQ and Oracle connection.</p>
+<p>This article assumes that you access WebSphere MQ through the gateway.</p>
+<p><strong>Main items:</strong></p>
+<ol>
+<li><em>Check if the DB Link in the DB is pointing to the tns correctly</em></li>
+<li><em>Check the tnsnames.ora</em></li>
+<li><em>Check the listener.ora – 2 entries described below</em></li>
+<li><em>Check if the init&lt;SID&gt; has the correct entries</em></li>
+<li><em>Check if Oracle user on the server has access to the MQM group.</em></li>
+</ol>
+<p>You must use the same SID value in the tnsnames.ora file, the listener.ora file, and the GATEWAY_SID environment variable in the gateway initialization file for each gateway instance being configured.</p>
+<ol>
+<li><strong>Check if your DBLINK is configured to the correct tns_name_entry.</strong></li>
+</ol>
+<p>CREATE [PUBLIC] DATABASE LINK dblink [CONNECT TO userid IDENTIFIED<br/>
+BY password] USING <strong><em>‘tns_name_entry’</em></strong>;</p>
+<p>You can look in the tnsnames.ora to verify if we are using the same name or not.</p>
+<ol start="2">
+<li><strong>The tnsnames.ora should have a entry like this.</strong></li>
+</ol>
+<p>tns_name_entry=</p>
+<p>(DESCRIPTION=</p>
+<p>(ADDRESS=</p>
+<p>(PROTOCOL=TCP)</p>
+<p>(HOST=host_name)</p>
+<p>(PORT=port_number)</p>
+<p>)</p>
+<p>(CONNECT_DATA=</p>
+<p>(SID=gateway_sid)</p>
+<p>)</p>
+<p>(HS=OK)</p>
+<p>)</p>
+<p>The gateway has some of the same components as an Oracle database which includes</p>
+<p>&gt;&gt;directory where the gateway software is installed</p>
+<p>&gt;&gt;System identifier (SID)</p>
+<p>&gt;&gt;and an Initialization file similar to the Oracle database initialization parameter file</p>
+<p> </p>
+<p>The default SID values</p>
+<p>are:</p>
+<p>— dg4mqs</p>
+<p>This is the default SID that is used when the gateway resides on the same system</p>
+<p>as the WebSphere MQ software.</p>
+<p>— dg4mqc</p>
+<p>This is the default SID that is used when the gateway resides on a different system</p>
+<p>than the WebSphere MQ software. In this case, the gateway functions as a remote</p>
+<p>WebSphere MQ client.</p>
+<p>The gateway and the DB talk to each other using Oracle Net. You will need to configure both, the gateway and Oracle</p>
+<p>database to have Oracle Net communication enabled, by configuring the files tnsnames.ora and listener.ora</p>
+<p>The gateway initialization file would be like (init&lt;sid&gt;.ora). The initialization file must be available when the gateway is started.</p>
+<p>During installation, a default initialization file is created in</p>
+<p>$ORACLE_HOME/dg4mq/admin/init&lt;sid&gt;.ora, on UNIX based systems where sid is the default SID of dg4mqs or dg4mqc.</p>
+<p>3. <strong>Two entries must be added to the listener.ora file: </strong></p>
+<ul>
+<li>A list of Oracle Net addresses for the Oracle Net Listener to listen on</li>
+<li>The gateway process that the Oracle Net Listener should start in response to incoming connection requests</li>
+</ul>
+<p>If you are using Oracle Net and the TCP/IP protocol adapter, then the syntax of an</p>
+<p>entry in the listener.ora file is:</p>
+<p>LISTENER=</p>
+<p>(ADDRESS_LIST=</p>
+<p>(ADDRESS=</p>
+<p>(PROTOCOL=TCP)</p>
+<p>(HOST=host_name)</p>
+<p>(PORT=port_number)</p>
+<p>)</p>
+<p> </p>
+<p>Entry for the Gateway in listener.ora</p>
+<p> </p>
+<p>SID_LIST_LISTENER=</p>
+<p>(SID_LIST=</p>
+<p>(SID_DESC=</p>
+<p>(SID_NAME=gateway_sid)</p>
+<p>(ORACLE_HOME=gateway_directory)</p>
+<p>(PROGRAM=driver)</p>
+<p>)</p>
+<p>)</p>
+<p><strong>4. The following entries needs to be in the initialization file (init&lt;SID&gt;.ora)</strong></p>
+<p>LOG_DESTINATION=log_file</p>
+<p>QUEUE_MANAGER=manager_name</p>
+<p>AUTHORIZATION_MODEL=auth_model</p>
+<p>TRANSACTION_MODEL=tx_model</p>
+<p>TRANSACTION_LOG_QUEUE=tx_queue_name</p>
+<p>TRANSACTION_RECOVERY_USER=rec_user</p>
+<p>TRANSACTION_RECOVERY_PASSWORD=rec_password</p>
+<p>TRACE_LEVEL=0</p>
+<p>MQSERVER=channel</p>
+<p>MQCCSID=character_set</p>
+<p> </p>
+<p> </p>
+<p> </p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Ratan Tata; and why he might have lost some respect</title><link>https://abhishekjoseph.com/2016/11/02/ratan-tata-and-why-he-might-have-lost-some-respect/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/11/02/ratan-tata-and-why-he-might-have-lost-some-respect/</guid><pubDate>Wed, 02 Nov 2016 09:13:21 +0000</pubDate><description>​ Whatever has been happening with the Tata Group has been saddening. I am not sure who is right or wrong, but definitely the way the removal of Cyrus Mistry was handled has not been professional at all. The Chairman of a company deserves to know if the board is unhappy with him and he or she has th</description><content:encoded><![CDATA[<p>​<span style="font-family:Calibri;font-size:medium;color:rgb(0,0,0);">Whatever has been happening with the Tata Group has been saddening. I am not sure who is right or wrong, but definitely the way the removal of Cyrus Mistry was handled has not been professional at all. The Chairman of a company deserves to know if the board is unhappy with him and he or she has the right to at least get some time before these decisions are taken.</span></p>
+<p class="MsoNormal" style="overflow-wrap:break-word;color:rgb(0,0,0);font-family:Tahoma;font-size:11.3333px;margin:0 0 10pt;"><font face="Calibri" style="overflow-wrap:break-word;"><font size="3" style="overflow-wrap:break-word;">The Chairman deserves some dignity and if you think otherwise then the decision to designate the person as chairman was wrong in the first place.<span style="overflow-wrap:break-word;">  </span></font><font size="3" style="overflow-wrap:break-word;">In both the cases the board was wrong. Some people would argue that once you know that you were wrong it’s better to take faster corrective actions. However we need to understand that the Market is not just driven by numbers, it’s also driven by emotions and sentiments, which has definitely taken a hit in this case.</font></font></p>
+<p class="MsoNormal" style="overflow-wrap:break-word;color:rgb(0,0,0);font-family:Tahoma;font-size:11.3333px;margin:0 0 10pt;"><font size="3" style="overflow-wrap:break-word;"><font face="Calibri" style="overflow-wrap:break-word;">Additionally this will also inculcate fear into the minds of other top leaders, it’s simple if he can do this with the chairman then who am I.</font></font></p>
+<p class="MsoNormal" style="overflow-wrap:break-word;color:rgb(0,0,0);font-family:Tahoma;font-size:11.3333px;margin:0 0 10pt;"><font face="Calibri" style="overflow-wrap:break-word;"><span style="overflow-wrap:break-word;"><font size="3" style="overflow-wrap:break-word;"> </font></span><font size="3" style="overflow-wrap:break-word;">And Ratan Tata might not be looked at with the same respect again.</font></font></p>
+]]></content:encoded></item>
+<item><title>When I read your post</title><link>https://abhishekjoseph.com/2016/10/24/when-i-read-your-post/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/10/24/when-i-read-your-post/</guid><pubDate>Mon, 24 Oct 2016 02:58:32 +0000</pubDate><description>When I read your posts , I feel like giving up my redundant job in SG and do some stuff which I can be proud of, however the fear of failure just lurks around and may be that’s the real difference between you and me. I started my own company when I was 21 and I had no fear of any kind when I did tha</description><content:encoded><![CDATA[<h5><span style="color:#000000;"><span style='font-size:medium;font-family:"color:#000000;'>When I read your </span><a href="http://www.ankurwarikoo.com/choices-you-make/" style="color:#000000;">posts</a><span style='font-size:medium;font-family:"color:#000000;'>, I feel like giving up my redundant job in SG and do some stuff which I can be proud of, however the fear of failure just lurks around</span><span style='font-size:medium;font-family:"color:#000000;'> and may be that’s the real difference between you and me.</span></span></h5>
+<h5 style="overflow-wrap:break-word;color:#000000;font-family:Tahoma;font-size:11.3333px;"><span style="overflow-wrap:break-word;font-size:medium;"><span style="overflow-wrap:break-word;font-family:'Times New Roman';">I started my own company when I was 21 and I had no fear of any kind when I did that, I was still in college. We continued for 2 years, until I left them due to some financial concerns at my end as we needed to pump in money every month. The two of them are still my good friends and still run the company.</span></span></h5>
+<h5 style="overflow-wrap:break-word;color:#000000;font-family:Tahoma;font-size:11.3333px;"><span style="overflow-wrap:break-word;font-family:'Times New Roman';font-size:medium;">But now after so many years, there are so many questions to ask<br style="overflow-wrap:break-word;"/></span><span style="overflow-wrap:break-word;font-size:medium;"><span style="overflow-wrap:break-word;font-family:'Times New Roman';">1. Will I succeed?<br style="overflow-wrap:break-word;"/>2. Will I be able to maintain the same standard of life ?<br style="overflow-wrap:break-word;"/>3. Will I be able to give my son and daughter the thought – let’s do what we want to, because we can always go back to our dad and he will take care.</span></span></h5>
+<h5 style="overflow-wrap:break-word;color:#000000;font-family:Tahoma;font-size:11.3333px;"><span style="overflow-wrap:break-word;font-family:'Times New Roman';font-size:medium;">May be I am right or maybe I am wrong. What I need to do is keep trying for sure.</span></h5>
+]]></content:encoded></item>
+<item><title>How to SSH to a VirtualBox guest externally through a host?</title><link>https://abhishekjoseph.com/2016/09/10/how-to-ssh-to-a-virtualbox-guest-externally-through-a-host/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/09/10/how-to-ssh-to-a-virtualbox-guest-externally-through-a-host/</guid><pubDate>Sat, 10 Sep 2016 14:36:21 +0000</pubDate><description>Faced a lot of issues when I was trying to harden Metasploitable-2. One of the things that I learned was ‘how to SSH into a VirtualBox host’. The Metasploitable cli is not upto the mark :(. Below are the steps which worked for me. Thanks Google :). Go into VirtualBox. Select your Host and click on “</description><content:encoded><![CDATA[<p>Faced a lot of issues when I was trying to harden Metasploitable-2. One of the things that I learned was ‘how to SSH into a VirtualBox host’. The Metasploitable cli is not upto the mark :(.</p>
+<p>Below are the steps which worked for me. Thanks Google :).</p>
+<p>Go into VirtualBox.<br/>
+Select your Host and click on “Settings”</p>
+<p><img alt="meta1" class="alignnone size-full wp-image-165" height="204" loading="lazy" src="https://abhishekjoseph.com/assets/images/meta1.png" width="496"/></p>
+<p>Click on Network –&gt; Click on Advanced –&gt; Click on Port Forwarding and then add the SSH entry as shown below.<img alt="meta-2" class="alignnone size-full wp-image-169" height="768" loading="lazy" src="https://abhishekjoseph.com/assets/images/meta-2.png" width="1366"/></p>
+<p>Got into VM CLI and install SSH Server:</p>
+<p><img alt="meta-3" class="alignnone size-full wp-image-170" height="72" loading="lazy" src="https://abhishekjoseph.com/assets/images/meta-3.png" width="712"/></p>
+<p><em>sudo apt-get install openssh-server</em></p>
+<p>Click OK and Save your settings. Reboot your VM.<br/>
+Install Putty client and connect as shown below:</p>
+<p><img alt="meta-4" class="alignnone size-full wp-image-171" height="186" loading="lazy" src="https://abhishekjoseph.com/assets/images/meta-4.png" width="450"/></p>
+<p>Use your id/pwd when prompted.</p>
+<p> </p>
+<p>Hope the steps are clear.</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Fired</title><link>https://abhishekjoseph.com/2016/07/29/fired/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/07/29/fired/</guid><pubDate>Fri, 29 Jul 2016 03:21:53 +0000</pubDate><description>A Team or an individual does not perform well. Who do you think is responsible. The team member(s) or the Leader. I think the responsibility comes from top to bottom – So does lot of other things (appreciation, power, salary etc.) You cannot always put all the pressure of performance on the team. Th</description><content:encoded><![CDATA[<h4>A Team or an individual does not perform well.<br/>
+Who do you think is responsible.<br/>
+The team member(s) or the Leader.</h4>
+<h4>I think the responsibility comes from top to bottom – So does lot of other things (appreciation, power, salary etc.)<br/>
+You cannot always put all the pressure of performance on the team.<br/>
+There can be various reasons why a team is not performing.<br/>
+And I think it’s the job of the manager or his leader to understand why this is happening and come up with a solution.</h4>
+<h4>No doubt, firing can be one of those solutions, but you should have given ample time and taken all the circumstances and choices of that individual into perspective before you do that.</h4>
+<h4>It’s a failure at the manager’s end also, if you are firing somebody, it also means that you were not able to motivate or lead that person (apart from all other performance reasons)</h4>
+<h4>Again it’s easy said than done. However you just learn from your experiences and make sure you don’t do the same mistake again.</h4>
+<h1 style="overflow-wrap:break-word;margin-bottom:0;color:#000000;font-family:Tahoma;font-size:11.3333px;line-height:normal;">“A smart man makes a mistake, learns from it, and never makes that mistake again.”</h1>
+]]></content:encoded></item>
+<item><title>Open your Minds – Remain a student</title><link>https://abhishekjoseph.com/2016/07/28/open-your-minds-remain-a-student/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/07/28/open-your-minds-remain-a-student/</guid><pubDate>Thu, 28 Jul 2016 12:52:19 +0000</pubDate><description>I went to a training today. it was only a one hr training. I was really surprised by the questions that were posted to the trainer. People asking random questions. People not ready to listen to the full conversation. People trying to be over-smart. People trying to be prove that they are better than</description><content:encoded><![CDATA[<p>I went to a training today. it was only a one hr training. I was really surprised by the questions that were posted to the trainer.</p>
+<p>People asking random questions.</p>
+<p>People not ready to listen to the full conversation.</p>
+<p>People trying to be over-smart.</p>
+<p>People trying to be prove that they are better than the technology/trainer itself.</p>
+<p>I was just observing, at some point I thought I will just stand and give a 5 min lecture as to why have we come to this training.</p>
+<p>I realized that as we grow and age, we think that we know everything and more importantly the other person does not know anything.</p>
+<p>As we grow, we don’t have the learning hat On. As if all the learning in the world has been done with.</p>
+<p>The reason that we have come to this training is to learn. Then why don’t we</p>
+<p>Listen</p>
+<p>Try and Understand</p>
+<p>Make sense</p>
+<p>Learn as much as we can.</p>
+<p>Most of the questions that were posted could have been answered by themselves if you wait till the end of the training.</p>
+<p>Sometimes its good to be a student. I guess not sometimes but remain a student always 🙂</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Business!!! What matters most … 3 steps</title><link>https://abhishekjoseph.com/2016/07/13/business-what-matters-most-3-steps/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/07/13/business-what-matters-most-3-steps/</guid><pubDate>Wed, 13 Jul 2016 03:40:35 +0000</pubDate><description>1 min read if you are not distracted 🙂 1. Become a customer to your own service and see what all would you want in your service. (Basically convince yourself first and make sure you are a hard customer) 2. Co-relate that (your service) directly to the P&amp;L of your business and see how it works. Don’t</description><content:encoded><![CDATA[<h4>1 min read if you are not distracted 🙂</h4>
+<h4></h4>
+<h4>1. Become a customer to your own service and see what all would you want in your service. (Basically convince yourself first and make sure you are a hard customer)</h4>
+<h4>2. Co-relate that (your service) directly to the P&amp;L of your business and see how it works. Don’t pretend time is going to take care of it. Your timespan should be small enough (1-2 months max), so that you know quickly what is working and what is not working and can assimilate changes in the next cycle.</h4>
+<h4>3. Think of new innovation or ideas and repeat the cycle (got to step 1).</h4>
+]]></content:encoded></item>
+<item><title>Human Mind !!!</title><link>https://abhishekjoseph.com/2016/07/09/human-mind/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/07/09/human-mind/</guid><pubDate>Sat, 09 Jul 2016 13:02:02 +0000</pubDate><description>Are humans able to assimilate the data that is poured in front of them. I mean, I am not talking about like a ton of numerical results but just few simple facts. I guess it’s the same thing which GMAT calls as Critical Thinking :). For .e.g. Scenario 1 : If I tell you that I don’t know much about so</description><content:encoded><![CDATA[<p>Are humans able to assimilate the data that is poured in front of them. I mean, I am not talking about like a ton of numerical results but just few simple facts. I guess it’s the same thing which GMAT calls as Critical Thinking :).</p>
+<p>For .e.g.</p>
+<p>Scenario 1 :</p>
+<p>If I tell you that I don’t know much about some stuff and then tell you few things about it. What is final conclusion ?. Most of the times .. ahh well he doesn’t know that stuff very well.</p>
+<p>Scenario 2:</p>
+<p>If I tell you that I am an expert in something, and then tell you the same few things about it (the ones which I said in the above paragraph). What is the final conclusion? Well you think that he knows stuff.</p>
+<p>Kind of a tricky game !</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Why has Flipkart delayed the joining dates of new campus recruits?</title><link>https://abhishekjoseph.com/2016/05/26/why-has-flipkart-delayed-the-joining-dates-of-new-campus-recruits/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/05/26/why-has-flipkart-delayed-the-joining-dates-of-new-campus-recruits/</guid><pubDate>Thu, 26 May 2016 07:08:32 +0000</pubDate><description>Really disappointed by the way Flipkart has postponed the joining dates for IIM grads. Firstly, if you had a restructuring plan in mind, you should not have gone ahead and made the offers for June ’16. Basically you withheld information related to the candidates. Once you had told them about the dat</description><content:encoded><![CDATA[<p>Really disappointed by the way Flipkart has postponed the joining dates for IIM grads.</p>
+<p>Firstly, if you had a restructuring plan in mind, you should not have gone ahead and made the offers for June ’16. Basically you withheld information related to the candidates. Once you had told them about the dates the students would have made an informed decision (trust me there would have been still some students who would have joined you to fulfill their passion to work with a startup and you would have got much more committed employees who were willing to sit idle for 6 months for you)</p>
+<p>Secondly, INR 1.5 lac compensation is not fair enough to an IIM grad for 6 months.</p>
+<p>Thirdly, Sitting idle for 6 months, will make the fresh IIM grads loose their momentum of learning and implementing ideas and thoughts, which they have been doing till now. It will only demoralize and demotivate them.</p>
+<p><strong>Suggestion to Flipkart:</strong></p>
+<p>Not sure how many offers you have made and what sort of financial burden this will add on to the firm, however I would suggest you to include the candidates in the ongoing Org restructure. This is exactly what you need, new people bringing in new and innovative ideas.</p>
+<p>Its not just about, from the company perspective, paying them salary or from the candidate perspective not getting paid, but Its more about making use of amazing people who are available at your disposal, candidates implementing what they have learned from brilliant professors and from one of the worlds top leading MBA institute.</p>
+<p>You can even try to negotiate to start them off asap as interns till Dec ’16, so at least they start working with the Organisation and will be up to speed by Dec.</p>
+<p>If all the above fails, and going by the way IIM has taken up the issue, the Institute might call for a 2nd round of campus placement which will be good for the candidates, however will definitely leave a black spot for Flipkart.</p>
+<p>Best of Luck to both of you !!!!</p>
+]]></content:encoded></item>
+<item><title>Learn to code</title><link>https://abhishekjoseph.com/2016/05/16/learn-to-code/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/05/16/learn-to-code/</guid><pubDate>Mon, 16 May 2016 08:13:32 +0000</pubDate><description>Amazing article https://medium.freecodecamp.com/please-do-learn-to-code-233597dd141c#.lsggw28te</description><content:encoded><![CDATA[<p>Amazing article</p>
+<p><a href="https://medium.freecodecamp.com/please-do-learn-to-code-233597dd141c#.lsggw28te" rel="nofollow">https://medium.freecodecamp.com/please-do-learn-to-code-233597dd141c#.lsggw28te</a></p>
+]]></content:encoded></item>
+<item><title>NUS MComp</title><link>https://abhishekjoseph.com/2016/05/13/nus-mcomp/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/05/13/nus-mcomp/</guid><pubDate>Fri, 13 May 2016 05:00:16 +0000</pubDate><description>Today I did not get admission into MComp from NUS. I feel so dejected and down heartened. I was so sure about it and still I did not make it. These are one of those moments of life when you think you deserve and still you dint get it. And it really feels bad. I guess I just have to move on. Try and </description><content:encoded><![CDATA[<p>Today I did not get admission into MComp from NUS. I feel so dejected and down heartened. I was so sure about it and still I did not make it. These are one of those moments of life when you think you deserve and still you dint get it. And it really feels bad. </p>
+<p>I guess I just have to move on. Try and plan something else, again keeping in mind that it might or might not be successful. </p>
+<p>May be that’s what life is all about.</p>
+]]></content:encoded></item>
+<item><title>Re: Whose truth do you value ?</title><link>https://abhishekjoseph.com/2016/05/11/re-whose-truth-do-you-value/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/05/11/re-whose-truth-do-you-value/</guid><pubDate>Wed, 11 May 2016 07:44:16 +0000</pubDate><description>http://www.ankurwarikoo.com/whose-truth-do-you-value/ “We dismiss genuine appreciation from a known quarter. And genuine feedback from a stranger ” — May be because we think that the person knows us and might be biased towards us, whereas for unknown strangers to shower praises or criticize: he has </description><content:encoded><![CDATA[<p><a href="http://www.ankurwarikoo.com/whose-truth-do-you-value/">http://www.ankurwarikoo.com/whose-truth-do-you-value/</a></p>
+<p>“We dismiss genuine appreciation from a known quarter. And genuine feedback from a stranger ” — May be because we think that the person knows us and might be biased towards us, whereas for unknown strangers to shower praises or criticize: he has nothing to gain or loose hence it tends(not every time) to be more genuine. </p>
+<p>I think more than person/quarter (loved ones or strangers) its more of how we feel about the authenticity of the feedback. I think it comes from experience. </p>
+<p>A mother would always appreciate you no matter what, however it becomes so common for us, that even when she is genuinely appreciating you, you feel that you ignore her appreciation. </p>
+<p>Eventually its your own experience that adds up to all of this. The moral is not to forget those events or scenarios where you were given feedback and analyze later which were the genuine ones 🙂</p>
+]]></content:encoded></item>
+<item><title>Afraid of Death</title><link>https://abhishekjoseph.com/2016/05/07/afraid-of-death/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/05/07/afraid-of-death/</guid><pubDate>Sat, 07 May 2016 06:05:57 +0000</pubDate><description>People are afraid of dying. Seriously you meet somebody with cancer or any other vulnerable disease and they way they act like they are dying every second. But isn’t everybody just dying, I mean even a 1 year old child is nearing his death, isn’t it. Every second we live we are nearing death. But as</description><content:encoded><![CDATA[<p>People are afraid of dying. Seriously you meet somebody with cancer or any other vulnerable disease and they way they act like they are dying every second.</p>
+<p>But isn’t everybody just dying, I mean even a 1 year old child is nearing his death, isn’t it. Every second we live we are nearing death.</p>
+<p>But as I was writing this piece, another thing comes up in my mind. Is there any fixed life that we have ?. I mean like is it written somewhere that XYZ person will live for 60 years. No. Then why fear for it. Its all in your mind. Even if you have a stupid disease you still can live a great life. No matter what, its just in your mind.</p>
+]]></content:encoded></item>
+<item><title>Bridge of Spies – Negotiation</title><link>https://abhishekjoseph.com/2016/04/20/bridge-of-spies-negotiation/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/04/20/bridge-of-spies-negotiation/</guid><pubDate>Wed, 20 Apr 2016 13:37:52 +0000</pubDate><description>I am so bad at negotiation. Multiple times it has happened and every time I try and prepare myself and every time i give in too fast. Later on when I look at the deal I feel that I could have made a better deal. However more than once I have realized that people have cheated or lied to me in the pro</description><content:encoded><![CDATA[<p>I am so bad at negotiation. Multiple times it has happened and every time I try and prepare myself and every time i give in too fast. Later on when I look at the deal I feel that I could have made a better deal.</p>
+<p>However more than once I have realized that people have cheated or lied to me in the process and I have told them the truth which they used against me in the same negotiation.</p>
+<p>‘Bridge of Spies’ teaches you, how you can do it without lying and with greatest of respect.</p>
+<p>Loved it.</p>
+]]></content:encoded></item>
+<item><title>Departure IGI terminal 3</title><link>https://abhishekjoseph.com/2016/03/18/departure-igi-terminal-3/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/03/18/departure-igi-terminal-3/</guid><pubDate>Fri, 18 Mar 2016 14:42:44 +0000</pubDate><description>Today I was at the Terminal 3 airport to drop somebody, and i could actually see people crying. What do people cry at the airport ? It is just a temporary period when that person, will be away from you. I mean that person is not dying and you can visit whenever you want to. Or is it because I lack t</description><content:encoded><![CDATA[<p>Today I was at the Terminal 3 airport to drop somebody, and i could actually see people crying.<br/>
+What do people cry at the airport ?<br/>
+It is just a temporary period when that person, will be away from you. I mean that person is not dying and you can visit whenever you want to.<br/>
+Or is it because I lack the sentiments to understand this.</p>
+]]></content:encoded></item>
+<item><title>Profits are Important</title><link>https://abhishekjoseph.com/2016/03/08/profits-are-important/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/03/08/profits-are-important/</guid><pubDate>Tue, 08 Mar 2016 03:43:30 +0000</pubDate><description>Most of the startup leaders think of a) Raising funds b) Selling it off but why ? I believe you should be able to run your business by generating profit as soon as possible, definitely it will take some time, may be 1, 2 or 3 years or even more….but 8 years is a very long time and if you are still t</description><content:encoded><![CDATA[<p>Most of the startup leaders think of <br/>
+a) Raising funds<br/>
+b) Selling it off<br/>
+but why ?</p>
+<p>I believe you should be able to run your business by generating profit as soon as possible, definitely it will take some time, may be 1, 2 or 3 years or even more….but 8 years is a very long time and if you are still trying to figure out how to make profit out of your business then it’s time to rethink your strategy.</p>
+<p>Sometimes it’s essential that you have to raise funds to meet your needs, By needs I mean requirements or plans where you can clearly see that you have to invest or else you might just loose out on huge returns or the competition.</p>
+]]></content:encoded></item>
+<item><title>Is honesty really appreciated in the corporate world!!</title><link>https://abhishekjoseph.com/2016/02/29/is-honesty-really-appreciated-in-the-corporate-world/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/29/is-honesty-really-appreciated-in-the-corporate-world/</guid><pubDate>Mon, 29 Feb 2016 11:47:28 +0000</pubDate><description>Ofcoz most of you will say yes. I have read many blogs/columns speaking volumes about how important it is to maintain honesty everywhere, specially in the corporate world. However I find it difficult to accept it, because here and there I see clear examples of people lying to you (professionally and</description><content:encoded><![CDATA[<p>Ofcoz most of you will say yes.</p>
+<p>I have read many blogs/columns speaking volumes about how important it is to maintain honesty everywhere, specially in the corporate world.</p>
+<p>However I find it difficult to accept it, because here and there I see clear examples of people lying to you (professionally and they use this exact word to hide it), people treat your honesty to take advantage of you.</p>
+<p>One recent example, One of my friend was negotiating for a Job and the interviewer asked him details regarding his existing job and my friend told him that there is a XYZ personal problem, due to which he was looking to move to this new company, however the same manager used the data provided to him to negotiate a lower salary, additionally lying (which he came to know later) to him, how the manager has restrictions and blah, blah.</p>
+<p>Once this guy joined the organization he realized that he was negotiated to the lowest levels of the payroll (way below his experience, skillset in the company)</p>
+<p>Will you consider this OK ?</p>
+<p>Is this part of corporate negotiating skills ?</p>
+<p>Should this person (job seeker) had lied in the first place and made up a good story ?</p>
+<p>If you replied “NO” to the above questions, how do you justify Honesty in the corporate world.</p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Live simply, walk humbly and love genuinely.</title><link>https://abhishekjoseph.com/2016/02/23/live-simply-walk-humbly-and-love-genuinely/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/23/live-simply-walk-humbly-and-love-genuinely/</guid><pubDate>Tue, 23 Feb 2016 16:19:43 +0000</pubDate><description>Sometimes you are unsatisfied with your life, while many people in this world are dreaming of living your life. A child on a farm sees a plane fly overhead and dreams of flying, but a Pilot on the plane sees the farmhouse and dreams of returning home. That’s life, Enjoy yours. If wealth is the secre</description><content:encoded><![CDATA[<p>Sometimes you are unsatisfied with your life, while many people in this world are dreaming of living your life.</p>
+<p>A child on a farm sees a plane fly overhead and dreams of flying, but a Pilot on the plane sees the farmhouse and dreams of returning home.</p>
+<p>That’s life, Enjoy yours. If wealth is the secret of happiness then the rich should be dancing on the street. But only poor kids do that.</p>
+<p>If power ensures security, then officials should walk unguarded. But those who live simply, sleep soundly.</p>
+<p>If beauty and fame bring ideal relationships, then celebrities should have best marriages.</p>
+<p>Live Simply, walk humbly and love genuinely..<br/>
+All good will come back to you.</p>
+<p>–Adapted from a whatsapp mesaage ☺</p>
+]]></content:encoded></item>
+<item><title>Habits for a smart you !!!</title><link>https://abhishekjoseph.com/2016/02/22/habits-for-a-smart-you/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/22/habits-for-a-smart-you/</guid><pubDate>Mon, 22 Feb 2016 15:54:08 +0000</pubDate><description>Below are 10 hobbies that will help to make you smarter- all backed up by scientific studies and experiments: 1. Play a musical instrument. Confucius said a long time ago, Music produces a kind of pleasure which human nature cannot do without. Music stimulates your brain, and this has been proven by</description><content:encoded><![CDATA[<p>Below are 10 hobbies that will help to make you smarter- all backed up by scientific studies and experiments:</p>
+<h3>1. Play a musical instrument.</h3>
+<p>Confucius said a long time ago, Music produces a kind of pleasure which human nature cannot do without. Music stimulates your brain, and this has been proven by research as well.</p>
+<p>Music has the power to invoke complexemotions and psychological states. Various researchers have shown that both listening to music and playing a musical instrument increases memory capacity.</p>
+<p>Playing a musical instrument also teaches you patience and perseverance for it takes time and effort to learn to play a musical instrument. It also sharpens your concentration.</p>
+<h3>2. Read voraciously.</h3>
+<p>Reading goes a long way towards increasing your intelligence level- this is further the caseif you read voraciously across many different topics, from fiction and biographies, to anthologies.</p>
+<p>Reading reduces stress, helps you to experience multiple emotions, and teaches you a lot about many subjects. All these factors help you tofeel better about yourself;being at peacewith yourselfis one of the most important foundations for positive wellbeing.</p>
+<p>Reading is very important for enhancing yourknowledge on a subject, preparing for all sorts of situations and being more productive in how you go about achieving your goals.</p>
+<h3>3. Meditate regularly.</h3>
+<p>The foremost benefit of meditation is to help you focus on yourself and to get you to know your true self. Being engrossed in meditation helps individuals transcend to ahigher state of being.</p>
+<p>Meditation helps to reduce stress levels and gets rid of all sorts of worries. With a calm and composed state of mind obtained through meditation, you can learn, think and plan things in a much more effective way.</p>
+<p>Regular meditation helps you to have full control over yourself. Being aware of distractions and effective methods of self-control are of the utmost significance when working to improve your intelligence.</p>
+<h3>4. Work out your brain.</h3>
+<p>Just as you need to work out regularly to keep your body fit, you also need to work out your brain to keep it in good shape.Regularly challenging the brain to do new things enhances its abilities and helps to keep you sharp.</p>
+<p>You can work out your brain in plenty of ways such as through: sudoku, puzzles, board games, and riddles. All these activities help the brain to continue forming new connections. Through such activities you alsolearn to respond to situations in creative ways, develop the ability to see things from a lot of different perspectives and become significantly more productive.</p>
+<h3>5. Exercise often.</h3>
+<p>A healthy body helps to ensure that you have a healthy brain.After all, your brain is likeanother muscle in your body. Exercising regularly keeps your brain and body functioning as they are supposed to. It reduces tension and helps you to sleep better.</p>
+<p>Doctors agree that better blood circulation to the brain means increased brain function. Various studies on mice and humanshave shown that cardiovascular exercise can create new brain cells,and thus improve overall brain performance.</p>
+<h3>6. Learn a new language.</h3>
+<p>Learning a new language may not always be an easy task but it definitely has numerous advantages-making you smarter, being one of them.</p>
+<p>The process of learning a new language involves tasks such as analyzing grammatical structures and learning new words, which enhances yourintelligence and brain health.</p>
+<p>It has also been proven through variousexperiments that people with high levels of verbal-linguistic intelligence are great atplanning, decision-making and problem-solving.</p>
+<h3>7. Write your feelings down.</h3>
+<p>There are tons of benefits that you can receive from writing, including increasingyour overall level of intelligence.</p>
+<p>Writing improves your linguistic abilities,of course. But it also helps you to develop such skills as focus, creativity, imagination, and comprehension.</p>
+<p>Writers are often considered as having very high levels of intelligence.You can write in different ways. You can write things with your hand or you can create your own blog. Whatever you do, you are giving words to the images in your mind; learning to express yourself clearly is a great way to boost your intelligence.</p>
+<h3>8. Travel to new places.</h3>
+<p>Travelling is not just a way to kill your boredom- theres lot more to it than that. Travelling can really boost your intelligence.</p>
+<p>The physical and mental workouts involved withtravelling, rid your mind of stress. As you become stress-free, you are more able to focus on tasks, observations, and deepening your understanding of subjects.</p>
+<p>Every new place you travel to offers new things to learn.You encounter diverse people, food, culture, lifestyle and society while travelling, which puts you in touch with ideas you might neverhave thought of previously.</p>
+<h3>9. Cook different kinds of meals.</h3>
+<p>Many of us feel thatcooking is a mere waste of time and its something we very much want to avoid.</p>
+<p>But instead of whining, you should feel happy when you have the opportunity to cook. Regular cooks, particularly the ones who try out a variety of meals, have high levels of creativity. They are committed to quality, arent afraid to try things out and they pay great attention to details.</p>
+<p>Whenever you cook something, you are learning to multitask, measure with precision and make quick decisions. With all of these skills youre acquiring, youre becoming smarter too.</p>
+<h3>10. Participate in sports actively.</h3>
+<p>Participating regularly in sports activities doesnt only exercise the muscles but also does the same for the brain. Playing sports regularly makes the brain more flexible and improves overall brain health.</p>
+<p>Sports have added benefits too. Watching sports has been linked with increased brain function, and through exercisingyou work out your muscles. Involvement in sport also enhances responsiveness, coordination, capabilities, and confidence.</p>
+<p>Top athletes are known for their special form of intelligence.It doesntmatter whether you play football, basketball or cricket. Consider being regularly involved in some form of sport to boost your brains performance.</p>
+<p>Taken from :</p>
+<p><a href="http://awesometips.pw/articles/taking-up-these-10-hobbies-will-make-you-smarter" rel="nofollow">http://awesometips.pw/articles/taking-up-these-10-hobbies-will-make-you-smarter</a></p>
+<p> </p>
+]]></content:encoded></item>
+<item><title>Ladki beautiful—amazing moves by Alia…</title><link>https://abhishekjoseph.com/2016/02/19/ladki-beautiful-amazing-moves-by-alia-kinda-having-a-crush/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/19/ladki-beautiful-amazing-moves-by-alia-kinda-having-a-crush/</guid><pubDate>Fri, 19 Feb 2016 16:02:40 +0000</pubDate><description></description><content:encoded><![CDATA[<h6></h6>
+<p><span class="embed-youtube" style="text-align:center; display: block;"><iframe allowfullscreen="true" class="youtube-player" height="360" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox" src="https://www.youtube.com/embed/NTHz9ephYTw?version=3&amp;rel=1&amp;showsearch=0&amp;showinfo=1&amp;iv_load_policy=1&amp;fs=1&amp;hl=en&amp;autohide=2&amp;wmode=transparent" style="border:0;" title="YouTube video player" width="640"></iframe></span></p>
+]]></content:encoded></item>
+<item><title>Masaan</title><link>https://abhishekjoseph.com/2016/02/14/masaan/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/14/masaan/</guid><pubDate>Sun, 14 Feb 2016 01:43:36 +0000</pubDate><description>Tu kisi rail si guzarthi hai….mai kisi pul sa thartharatha hoon.. Saw the movie, amazing thought. Cannot keep it off my mind. .</description><content:encoded><![CDATA[<blockquote><p><em>Tu kisi rail si guzarthi hai….mai kisi pul sa thartharatha hoon..</em></p></blockquote>
+<p>Saw the movie, amazing thought. Cannot keep it off my mind.<br/>
+.</p>
+]]></content:encoded></item>
+<item><title>She’s Got You High</title><link>https://abhishekjoseph.com/2016/02/13/shes-got-you-high/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/13/shes-got-you-high/</guid><pubDate>Sat, 13 Feb 2016 13:49:53 +0000</pubDate><description>Love this song…..</description><content:encoded><![CDATA[<p>Love this song…..</p>
+<p><span class="embed-youtube" style="text-align:center; display: block;"><iframe allowfullscreen="true" class="youtube-player" height="360" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox" src="https://www.youtube.com/embed/GKypqSL49Pg?version=3&amp;rel=1&amp;showsearch=0&amp;showinfo=1&amp;iv_load_policy=1&amp;fs=1&amp;hl=en&amp;autohide=2&amp;wmode=transparent" style="border:0;" title="YouTube video player" width="640"></iframe></span></p>
+]]></content:encoded></item>
+<item><title>Soulmates</title><link>https://abhishekjoseph.com/2016/02/13/soulmates/</link><guid isPermaLink="true">https://abhishekjoseph.com/2016/02/13/soulmates/</guid><pubDate>Sat, 13 Feb 2016 13:45:44 +0000</pubDate><description>Is there anything called soulmates. I feel no. I feel you should just follow your heart. 1. Look for the person whom you like. 2. Go out for a while and see how it goes. See if it clicks. 3. If no goto 1. 4. If yes, you move and work on the relationship. 5. Keep working on the relationship, coz ther</description><content:encoded><![CDATA[<p>Is there anything called soulmates. I feel no.<br/>
+I feel you should just follow your heart.<br/>
+1. Look for the person whom you like.<br/>
+2. Go out for a while and see how it goes. See if it clicks.<br/>
+3. If no goto 1.<br/>
+4. If yes, you move and work on the relationship.<br/>
+5. Keep working on the relationship, coz there are very less people whom you like and you click. Don’t leave them easy, fight for him/her and work on the relationship.</p>
+]]></content:encoded></item>
+<item><title>Why Change ?</title><link>https://abhishekjoseph.com/2015/12/20/why-change/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/12/20/why-change/</guid><pubDate>Sun, 20 Dec 2015 15:27:31 +0000</pubDate><description>There are people who are happy to say that “I am like this”. I don’t understand why are you stuck with something you were 2 years back. Why not try to change. Why not try to be a better person that yesterday. Why not excel in something more. Why not !!!</description><content:encoded><![CDATA[<p>There are people who are happy to say that “I am like this”. I don’t understand why are you stuck with something you were 2 years back.</p>
+<p>Why not try to change.</p>
+<p>Why not try to be a better person that yesterday.</p>
+<p>Why not excel in something more.</p>
+<p>Why not !!!</p>
+]]></content:encoded></item>
+<item><title>Meeting Expectations not easy</title><link>https://abhishekjoseph.com/2015/10/29/meeting-expectations-not-easy/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/10/29/meeting-expectations-not-easy/</guid><pubDate>Thu, 29 Oct 2015 03:54:18 +0000</pubDate><description>Is it tough working/living with sincere people? Do they have a lot of expectations ?. These are some of the questions that come to my mind. My wife is a wonderful person. She is one of the most sincere human beings I have ever seen in my life. Now I realize that people who are sincere, hard-working </description><content:encoded><![CDATA[<p>Is it tough working/living with sincere people? Do they have a lot of expectations ?. These are some of the questions that come to my mind.<br/>
+My wife is a wonderful person. She is one of the most sincere human beings I have ever seen in my life.<br/>
+Now I realize that people who are sincere, hard-working and intelligent expect the same from people around them,<br/>
+which leads them to set the expectation bar a bit too high for a normal person.</p>
+<p>And i realize the same in my office, I think 🙂 that I am a sincere and hard working person, and due to that if anyone questions me,<br/>
+I feel they are questioning my sincerity.<br/>
+E.g. my office timing is 9 to 6, however if I come by 9.15 and my manager tells me to come by time, I feel hurt. Why ?<br/>
+In a way my manager is right that everyone should follow office timings, but looking at it the other way, you feel if I am completing my work on time and with no issues<br/>
+then why should he be concerned about me not coming on time (Except for days when you have a meeting at 9 :)). Of Course if you have meeting at 9 and then you<br/>
+don’t turn up then it make sense to be told, to be on time.</p>
+]]></content:encoded></item>
+<item><title>Democracy</title><link>https://abhishekjoseph.com/2015/07/12/democracy/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/07/12/democracy/</guid><pubDate>Sun, 12 Jul 2015 13:43:50 +0000</pubDate><description>Its been almost one year now in Singapore and it feels so good to live in a country which is so sophisticated and perfect. Its like living in an almost perfect world. Why do we don’t have the same thing in India. Is Democracy responsible for this. I feel democracy pushed India into corruption, which</description><content:encoded><![CDATA[<p>Its been almost one year now in Singapore and it feels so good to live in a country which is so sophisticated and perfect. Its like living in an almost perfect world. Why do we don’t have the same thing in India.</p>
+<p>Is Democracy responsible for this.</p>
+<p>I feel democracy pushed India into corruption, which is primarily responsible for the state of affairs right now. Democracy thrives in places and states where you have almost 100% education. Can you imagine an uneducated person making a good decision while voting. May be 1% can or 2, or 3 but what about the rest. People still vote for just Re100 that is less than $2.</p>
+]]></content:encoded></item>
+<item><title>Wrong Job</title><link>https://abhishekjoseph.com/2015/06/26/wrong-job/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/06/26/wrong-job/</guid><pubDate>Fri, 26 Jun 2015 08:21:34 +0000</pubDate><description>If you are the smartest in a room, then you are in the wrong room.</description><content:encoded><![CDATA[<p>If you are the smartest in a room, then you are in the wrong room.</p>
+]]></content:encoded></item>
+<item><title>New Things</title><link>https://abhishekjoseph.com/2015/06/15/new-things/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/06/15/new-things/</guid><pubDate>Mon, 15 Jun 2015 14:11:00 +0000</pubDate><description>I want to learn, and I want to learn so many things now, that sometimes I feel i might go crazy. I want to learn dancing, yeah you heard it right dancing. I want to do solo skydiving. Yes again :). I want to learn python to create apps to stream data from twitter and generate useful data. Below vide</description><content:encoded><![CDATA[<p>I want to learn, and I want to learn so many things now, that sometimes I feel i might go crazy. I want to learn dancing, yeah you heard it right dancing. I want to do solo skydiving. Yes again :). I want to learn python to create apps to stream data from twitter and generate useful data.</p>
+<p>Below videos just inspire me.</p>
+<p><span class="embed-youtube" style="text-align:center; display: block;"><iframe allowfullscreen="true" class="youtube-player" height="360" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox" src="https://www.youtube.com/embed/cd1p8wwuSug?version=3&amp;rel=1&amp;showsearch=0&amp;showinfo=1&amp;iv_load_policy=1&amp;fs=1&amp;hl=en&amp;autohide=2&amp;wmode=transparent" style="border:0;" title="YouTube video player" width="640"></iframe></span></p>
+<p>Skydiving videos that makes me go crazy.</p>
+<p><span class="embed-youtube" style="text-align:center; display: block;"><iframe allowfullscreen="true" class="youtube-player" height="360" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-popups-to-escape-sandbox" src="https://www.youtube.com/embed/xFEN7BQ7Zus?version=3&amp;rel=1&amp;showsearch=0&amp;showinfo=1&amp;iv_load_policy=1&amp;fs=1&amp;hl=en&amp;autohide=2&amp;wmode=transparent" style="border:0;" title="YouTube video player" width="640"></iframe></span></p>
+]]></content:encoded></item>
+<item><title>The Menace ‘Web Browser’</title><link>https://abhishekjoseph.com/2015/05/31/the-menace-web-browser/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/05/31/the-menace-web-browser/</guid><pubDate>Sun, 31 May 2015 06:51:31 +0000</pubDate><description>Its been a long wait, however I can finally see that the web browser will be out. Our life is getting filled with Apps. With the increase in internet speed and storage space, we can be sure that Apps will be the way to go. No need to open a web browser and type the name of the site, rather just clic</description><content:encoded><![CDATA[<p>Its been a long wait, however I can finally see that the web browser will be out. Our life is getting filled with Apps. With the increase in internet speed and storage space, we can be sure that Apps will be the way to go. No need to open a web browser and type the name of the site, rather just click on the app and its there, no fuss, no javascript error and no connectivity issues. Why so?. If you look at our current lives and the usage of mobile in it , do you notice how much less of browser do you use on the mobile, that’s because everything is an App, you just download the one required.</p>
+<p>Same will be soon replicated into the Laptops and other computers.</p>
+<p>And last of all the news of Google dropping the bombshell. “The company demoed a new feature within its Android OS which allows the Now service (a dashboard of notifications focused on your life and interests) to plug in as a layer that essentially hovers above any app running on your phone or tablet. Activated by the home button, it’s always there. This means that you can get contextual search information around almost anything you’re doing, provided there is text and data that Google can pull from the app itself. And the best part is that developers won’t have to make any changes to their existing software to allow the new service — dubbed Now on Tap — to bring search and context into the user’s view.”</p>
+<p>Source : http://www.bloomberg.com/news/articles/2015-05-28/what-google-just-announced-is-a-bombshell</p>
+]]></content:encoded></item>
+<item><title>Indians</title><link>https://abhishekjoseph.com/2015/05/21/indians/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/05/21/indians/</guid><pubDate>Thu, 21 May 2015 12:06:54 +0000</pubDate><description>I have realised that Indians do behave properly or better than they do in their home country. It could be giving space in the metro, saying sorry when you accidentally brush somebody or standing in a queue. Accidentally I am also one of those. Though never realised that it could be same for other na</description><content:encoded><![CDATA[<p>I have realised that Indians do behave properly or better than they do in their home country. It could be giving space in the metro, saying sorry when you accidentally brush somebody or standing in a queue. Accidentally I am also one of those. Though never realised that it could be same for other nationals also.</p>
+]]></content:encoded></item>
+<item><title>Random</title><link>https://abhishekjoseph.com/2015/05/21/random/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/05/21/random/</guid><pubDate>Thu, 21 May 2015 03:27:44 +0000</pubDate><description>Don’t focus on reducing your expenses rather focus on increasing your income. Don’t know who said that, but had to write it down somewhere.</description><content:encoded><![CDATA[<p>Don’t focus on <strong>reducing</strong> your expenses rather focus on <strong>increasing</strong> your income. Don’t know who said that, but had to write it down somewhere.</p>
+]]></content:encoded></item>
+<item><title>Managers</title><link>https://abhishekjoseph.com/2015/05/20/managers/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/05/20/managers/</guid><pubDate>Wed, 20 May 2015 06:24:59 +0000</pubDate><description>Just received a mail from my manager that he is on half day and I am so relieved. Definitely not a good sign for a manager. Managers should lead and gain respect. If you suffocate teams, don’t expect creativity.</description><content:encoded><![CDATA[<p>Just received a mail from my manager that he is on half day and I am so relieved. Definitely not a good sign for a manager. Managers should lead and gain respect. If you suffocate teams, don’t expect creativity.</p>
+]]></content:encoded></item>
+<item><title>Ankur Warikoo</title><link>https://abhishekjoseph.com/2015/05/19/ankur-warikoo/</link><guid isPermaLink="true">https://abhishekjoseph.com/2015/05/19/ankur-warikoo/</guid><pubDate>Tue, 19 May 2015 15:45:39 +0000</pubDate><description>I read his site ankurwarikoo.com and he has inspired me to create my own space, a space where you can pour out your heart. A space where you don’t know who will read, space where you can just write and still hide it from some of your friends on facebook :). So lets see how it goes. Wish me luck. if </description><content:encoded><![CDATA[<p>I read his site ankurwarikoo.com and he has inspired me to create my own space, a space where you can pour out your heart. A space where you don’t know who will read, space where you can just write and still hide it from some of your friends on facebook :).</p>
+<p>So lets see how it goes.</p>
+<p>Wish me luck. if anybody reads this :).</p>
+]]></content:encoded></item>
+</channel></rss>

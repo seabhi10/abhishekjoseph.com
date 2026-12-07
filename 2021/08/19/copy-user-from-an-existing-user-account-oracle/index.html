@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy user from an existing user account (Oracle) · Abhishek Joseph</title>
+<meta name="description" content="Connect to target database and execute with DBA privileges Example for user “USER1” – Make sure to put the username in uppercase. EXEC DBMS_METADATA.SET_TRANSFO">
+<link rel="canonical" href="https://abhishekjoseph.com/2021/08/19/copy-user-from-an-existing-user-account-oracle/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>Copy user from an existing user account (Oracle)</h1><p class="meta"><time datetime="2021-08-19T05:50:10+00:00">19 August 2021</time> · <a href="/category/oracle/">Oracle</a></p><div class="content">
+<p class="wp-block-paragraph"><strong>Connect to target database and execute with DBA privileges</strong></p>
+<p class="wp-block-paragraph">Example for user “USER1” – Make sure to put the username in uppercase.</p>
+<p class="wp-block-paragraph">EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’PRETTY’,TRUE);<br/>EXEC DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM,’SQLTERMINATOR’,TRUE);</p>
+<p class="wp-block-paragraph">set longchunksize 20000 pagesize 0 feedback off verify off trimspool on<br/>column Extracted_DDL format a1000</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">undefine User_in_Uppercase;</p>
+<p class="wp-block-paragraph">set linesize 1000<br/>set long 2000000000<br/>select (case<br/>when ((select count(<em>) from dba_users where username = ‘&amp;&amp;User_in_Uppercase’ and profile &lt;&gt; ‘DEFAULT’) &gt; 0) then chr(10)||’ — Note: Profile’||(select dbms_metadata.get_ddl(‘PROFILE’, u.profile) AS ddl from dba_users u where u.username = ‘&amp;User_in_Uppercase’) else to_clob (chr(10)||’ — Note: Default profile, no need to create!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_users<br/>where username = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Create user statement’||dbms_metadata.get_ddl (‘USER’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: User not found!’)<br/>end ) Extracted_DDL from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(<em>) from dba_ts_quotas where username = ‘&amp;User_in_Uppercase’) &gt; 0) then ‘ — Note: TBS quota’||dbms_metadata.get_granted_ddl( ‘TABLESPACE_QUOTA’, ‘&amp;User_in_Uppercase’) else to_clob (chr(10)||’ — Note: No TS Quotas found!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_role_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Roles’||dbms_metadata.get_granted_ddl (‘ROLE_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No granted Roles found!’)<br/>end ) from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(<em>) from V$PWFILE_USERS where username = ‘&amp;User_in_Uppercase’ and SYSDBA=’TRUE’) &gt; 0) then ‘ — Note: sysdba’||chr(10)||to_clob (‘ GRANT SYSDBA TO ‘||'”‘||’&amp;User_in_Uppercase’||'”‘||’;’) else to_clob (chr(10)||’ — Note: No sysdba administrative Privilege found!’) end ) from dual UNION ALL select (case when ((select count(</em>)<br/>from dba_sys_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: System Privileges’||dbms_metadata.get_granted_ddl (‘SYSTEM_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No System Privileges found!’)<br/>end ) from dual<br/>UNION ALL<br/>select (case<br/>when ((select count(*)<br/>from dba_tab_privs<br/>where grantee = ‘&amp;User_in_Uppercase’) &gt; 0)<br/>then ‘ — Note: Object Privileges’||dbms_metadata.get_granted_ddl (‘OBJECT_GRANT’, ‘&amp;User_in_Uppercase’)<br/>else to_clob (chr(10)||’ — Note: No Object Privileges found!’)<br/>end ) from dual</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">Use the output of the above script to create your new user. All Done !!!!</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph"><a href="https://community.oracle.com/tech/developers/discussion/826744/how-to-get-ddl-of-users-and-roles" rel="nofollow">https://community.oracle.com/tech/developers/discussion/826744/how-to-get-ddl-of-users-and-roles</a></p>
+<p class="wp-block-paragraph"><a href="https://oracle-base.com/dba/script?category=script_creation&amp;file=user_ddl.sql" rel="nofollow">https://oracle-base.com/dba/script?category=script_creation&amp;file=user_ddl.sql</a></p>
+<amp-fit-text height="80" layout="fixed-height" max-font-size="72" min-font-size="6"><p class="wp-block-paragraph"> </p></amp-fit-text>
+</div></article><nav class="pager"><a class="prev" href="/2020/01/18/feedback-after-meditation/">← Feedback after Meditation</a><a class="next" href="/2021/08/20/things-which-inspire-you/">Things which inspire you !! →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

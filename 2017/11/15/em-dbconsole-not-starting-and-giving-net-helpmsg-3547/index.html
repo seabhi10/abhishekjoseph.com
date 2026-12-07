@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EM dbconsole not starting and giving NET HELPMSG 3547 · Abhishek Joseph</title>
+<meta name="description" content="Here are the steps you can use to check if you face problems with EM DB Consle Database version : 11.2.0.0.2 standard edition EM DB Console not working. 1) chec">
+<link rel="canonical" href="https://abhishekjoseph.com/2017/11/15/em-dbconsole-not-starting-and-giving-net-helpmsg-3547/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>EM dbconsole not starting and giving NET HELPMSG 3547</h1><p class="meta"><time datetime="2017-11-15T17:36:40+00:00">15 November 2017</time> · <a href="/category/oracle/">Oracle</a>, <a href="/category/technology/">Technology</a></p><div class="content"><p> </p>
+<p>Here are the steps you can use to check if you face problems with EM DB Consle</p>
+<p>Database version : 11.2.0.0.2 standard edition</p>
+<p>EM DB Console not working.</p>
+<p>1) check the status of dbconsole as follows</p>
+<p>C:\WINDOWS\system32&gt;emctl status dbconsole</p>
+<p>2) Try to start the dbconsole</p>
+<p>C:\WINDOWS\system32&gt;emctl start dbconsole</p>
+<p>if the dbconsole cannot be started, sometimes this problem may occur because SYSMAN and DBSNMP users are locked, so check their account status</p>
+<p>C:\WINDOWS\system32&gt;sqlplus / as sysdba</p>
+<p>SQL&gt; select username,account_status from dba_users;</p>
+<p>USERNAME ACCOUNT_STATUS<br/>
+—————————— ——————————–<br/>
+OUTLN                                            OPEN<br/>
+MGMT_VIEW                                 OPEN<br/>
+SYS                                                   OPEN<br/>
+SYSTEM                                           OPEN<br/>
+DBSNMP                                         OPEN<br/>
+SYSMAN                                          OPEN<br/>
+DIP                                                   EXPIRED &amp; LOCKED<br/>
+ORACLE_OCM                                EXPIRED &amp; LOCKED<br/>
+APPQOSSYS                                    EXPIRED &amp; LOCKED</p>
+<p>so from above, its clear that both the user accounts are open</p>
+<p>5) Check if agent is running or not</p>
+<p>C:\WINDOWS\system32&gt;emctl status agent</p>
+<p>6) If the agent is not running try to start it</p>
+<p>C:\WINDOWS\system32&gt;emctl start agent</p>
+<p>sometimes you get the message NET HELPMSG 2185</p>
+<p>C:\WINDOWS\system32&gt;NET HELPMSG 2185</p>
+<p>The service name is invalid.<br/>
+EXPLANATION</p>
+<p>You tried to start a service that is not configured on this system.</p>
+<p>ACTION</p>
+<p>Check the spelling of the service name or check the configuration information for the service using<br/>
+the Services option from Server Manager.</p>
+<p>Eventually recreate the repository please remember that recreating the repository will not impact your database functionality</p>
+<p>before recreating, make sure you have the following information with you<br/>
+Database hostname<br/>
+Database SID<br/>
+Listener port number<br/>
+password for SYS user<br/>
+password for DBSNMP user<br/>
+password for SYSMAN user<br/>
+also, it is important that DBSNMP and SYSMAN user’s account should be opened</p>
+<p> </p>
+<p>C:\WINDOWS\system32&gt;emca -config dbcontrol db -repos recreate -silent -DB_UNIQUE_NAME WINDEV -PORT 1521 -EM_HOME C:\oracle\11g\R2 -LISTENER LISTENER -SERVICE_NAME WINDEV -SID WINDEV -ORACLE_HOME C:\oracle\11g\R2 -HOST HP -LISTENER_OH C:\oracle\11g\R2 -DBCONTROL_HTTP_PORT 1159 -DBSNMP_PWD oracle -SYSMAN_PWD oracle -SYS_PWD oracle</p>
+<p> </p>
+</div></article><nav class="pager"><a class="prev" href="/2017/04/14/awscli-installtions-issues/">← AWSCLI installtions issues</a><a class="next" href="/2017/11/20/making-system-tablespace-offline-oracle/">Making System tablespace Offline – Oracle →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

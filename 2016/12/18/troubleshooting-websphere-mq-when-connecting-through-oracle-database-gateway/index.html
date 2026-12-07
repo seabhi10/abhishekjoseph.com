@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting WebSphere MQ when connecting through Oracle Database gateway · Abhishek Joseph</title>
+<meta name="description" content="M any times, you have the infrastructure team Install and setup WebSphere MQ in your servers and then as an Architect when you try to move data across servers t">
+<link rel="canonical" href="https://abhishekjoseph.com/2016/12/18/troubleshooting-websphere-mq-when-connecting-through-oracle-database-gateway/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>Troubleshooting WebSphere MQ when connecting through Oracle Database gateway</h1><p class="meta"><time datetime="2016-12-18T07:48:09+00:00">18 December 2016</time> · <a href="/category/mq/">MQ</a>, <a href="/category/oracle/">Oracle</a>, <a href="/category/websphere-mq/">Websphere MQ</a></p><div class="content"><p><strong><img alt="oracle" class="alignnone size-full wp-image-212" height="431" loading="lazy" src="/assets/images/oracle.png" width="776"/></strong></p>
+<p><strong>M</strong>any times, you have the infrastructure team Install and setup WebSphere MQ in your servers and then as an Architect when you try to move data across servers through these MQs you face a lot of issues.</p>
+<p>Here I am not going to talk about troubleshooting any specific errors, however I will tell you the steps to do generic troubleshooting for a WebSphere MQ and Oracle connection.</p>
+<p>This article assumes that you access WebSphere MQ through the gateway.</p>
+<p><strong>Main items:</strong></p>
+<ol>
+<li><em>Check if the DB Link in the DB is pointing to the tns correctly</em></li>
+<li><em>Check the tnsnames.ora</em></li>
+<li><em>Check the listener.ora – 2 entries described below</em></li>
+<li><em>Check if the init&lt;SID&gt; has the correct entries</em></li>
+<li><em>Check if Oracle user on the server has access to the MQM group.</em></li>
+</ol>
+<p>You must use the same SID value in the tnsnames.ora file, the listener.ora file, and the GATEWAY_SID environment variable in the gateway initialization file for each gateway instance being configured.</p>
+<ol>
+<li><strong>Check if your DBLINK is configured to the correct tns_name_entry.</strong></li>
+</ol>
+<p>CREATE [PUBLIC] DATABASE LINK dblink [CONNECT TO userid IDENTIFIED<br/>
+BY password] USING <strong><em>‘tns_name_entry’</em></strong>;</p>
+<p>You can look in the tnsnames.ora to verify if we are using the same name or not.</p>
+<ol start="2">
+<li><strong>The tnsnames.ora should have a entry like this.</strong></li>
+</ol>
+<p>tns_name_entry=</p>
+<p>(DESCRIPTION=</p>
+<p>(ADDRESS=</p>
+<p>(PROTOCOL=TCP)</p>
+<p>(HOST=host_name)</p>
+<p>(PORT=port_number)</p>
+<p>)</p>
+<p>(CONNECT_DATA=</p>
+<p>(SID=gateway_sid)</p>
+<p>)</p>
+<p>(HS=OK)</p>
+<p>)</p>
+<p>The gateway has some of the same components as an Oracle database which includes</p>
+<p>&gt;&gt;directory where the gateway software is installed</p>
+<p>&gt;&gt;System identifier (SID)</p>
+<p>&gt;&gt;and an Initialization file similar to the Oracle database initialization parameter file</p>
+<p> </p>
+<p>The default SID values</p>
+<p>are:</p>
+<p>— dg4mqs</p>
+<p>This is the default SID that is used when the gateway resides on the same system</p>
+<p>as the WebSphere MQ software.</p>
+<p>— dg4mqc</p>
+<p>This is the default SID that is used when the gateway resides on a different system</p>
+<p>than the WebSphere MQ software. In this case, the gateway functions as a remote</p>
+<p>WebSphere MQ client.</p>
+<p>The gateway and the DB talk to each other using Oracle Net. You will need to configure both, the gateway and Oracle</p>
+<p>database to have Oracle Net communication enabled, by configuring the files tnsnames.ora and listener.ora</p>
+<p>The gateway initialization file would be like (init&lt;sid&gt;.ora). The initialization file must be available when the gateway is started.</p>
+<p>During installation, a default initialization file is created in</p>
+<p>$ORACLE_HOME/dg4mq/admin/init&lt;sid&gt;.ora, on UNIX based systems where sid is the default SID of dg4mqs or dg4mqc.</p>
+<p>3. <strong>Two entries must be added to the listener.ora file: </strong></p>
+<ul>
+<li>A list of Oracle Net addresses for the Oracle Net Listener to listen on</li>
+<li>The gateway process that the Oracle Net Listener should start in response to incoming connection requests</li>
+</ul>
+<p>If you are using Oracle Net and the TCP/IP protocol adapter, then the syntax of an</p>
+<p>entry in the listener.ora file is:</p>
+<p>LISTENER=</p>
+<p>(ADDRESS_LIST=</p>
+<p>(ADDRESS=</p>
+<p>(PROTOCOL=TCP)</p>
+<p>(HOST=host_name)</p>
+<p>(PORT=port_number)</p>
+<p>)</p>
+<p> </p>
+<p>Entry for the Gateway in listener.ora</p>
+<p> </p>
+<p>SID_LIST_LISTENER=</p>
+<p>(SID_LIST=</p>
+<p>(SID_DESC=</p>
+<p>(SID_NAME=gateway_sid)</p>
+<p>(ORACLE_HOME=gateway_directory)</p>
+<p>(PROGRAM=driver)</p>
+<p>)</p>
+<p>)</p>
+<p><strong>4. The following entries needs to be in the initialization file (init&lt;SID&gt;.ora)</strong></p>
+<p>LOG_DESTINATION=log_file</p>
+<p>QUEUE_MANAGER=manager_name</p>
+<p>AUTHORIZATION_MODEL=auth_model</p>
+<p>TRANSACTION_MODEL=tx_model</p>
+<p>TRANSACTION_LOG_QUEUE=tx_queue_name</p>
+<p>TRANSACTION_RECOVERY_USER=rec_user</p>
+<p>TRANSACTION_RECOVERY_PASSWORD=rec_password</p>
+<p>TRACE_LEVEL=0</p>
+<p>MQSERVER=channel</p>
+<p>MQCCSID=character_set</p>
+<p> </p>
+<p> </p>
+<p> </p>
+<p> </p>
+</div></article><nav class="pager"><a class="prev" href="/2016/11/02/ratan-tata-and-why-he-might-have-lost-some-respect/">← Ratan Tata; and why he might have lost some respect</a><a class="next" href="/2017/04/14/awscli-installtions-issues/">AWSCLI installtions issues →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

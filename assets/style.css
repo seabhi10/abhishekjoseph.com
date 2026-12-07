@@ -1,0 +1,32 @@
+:root{--bg:#fff;--fg:#1f2328;--muted:#656d76;--accent:#0b5fd7;--line:#e3e6ea;--code:#f4f6f8}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e6e8ea;--muted:#9aa4ad;--accent:#6aa6ff;--line:#2a2f35;--code:#1d2227}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.7 Georgia,"Iowan Old Style","Times New Roman",serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:46rem;margin:0 auto;padding:0 1.25rem}
+.site-header{border-bottom:1px solid var(--line);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.site-header .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:1rem;padding-bottom:1rem}
+.brand{font-weight:700;font-size:1.15rem;color:var(--fg)}
+nav a{margin-left:1.25rem;color:var(--fg);font-size:.95rem}
+main{padding-top:2rem;padding-bottom:3rem;min-height:60vh}
+h1{font:700 2rem/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:.2em 0 .4em}
+h2,h3,h4{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.3}
+.intro p{color:var(--muted);font-size:1.05rem;margin-top:0}
+.year{margin:2rem 0 .5rem;font-size:1.2rem;border-bottom:1px solid var(--line);padding-bottom:.3rem}
+.post-list{list-style:none;padding:0;margin:0}
+.post-list li{display:flex;gap:1rem;padding:.3rem 0;line-height:1.45}
+.post-list time{flex:0 0 8.5rem;color:var(--muted);font:.85rem/1.9 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.meta,.tags{color:var(--muted);font:.9rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.content img{max-width:100%;height:auto}
+.content figure{margin:1.5rem 0}
+.content iframe{max-width:100%;border:0}
+.content pre{background:var(--code);padding:1rem;overflow:auto;font-size:.85rem;line-height:1.5;border-radius:6px}
+.content code{background:var(--code);padding:.1em .3em;border-radius:3px}
+.content pre code{padding:0;background:none}
+.content blockquote{margin:1.2rem 0;padding:.1rem 1rem;border-left:4px solid var(--line);color:var(--muted)}
+.content{overflow-wrap:break-word}
+.pager{display:flex;justify-content:space-between;gap:1rem;margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);font:.9rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.pager .next{text-align:right;margin-left:auto}
+.site-footer{border-top:1px solid var(--line);color:var(--muted);font:.85rem -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:1.5rem 0}
+@media(max-width:600px){body{font-size:17px}h1{font-size:1.6rem}.post-list li{flex-direction:column;gap:0;padding:.5rem 0}.post-list time{flex:none;line-height:1.4}nav a{margin-left:1rem}}

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWSCLI installtions issues · Abhishek Joseph</title>
+<meta name="description" content="In case you are trying to install awscli and using cygwin and getting errors. One of the errors that I encountered was aws –version &gt; C:\windows-style-path-to-a">
+<link rel="canonical" href="https://abhishekjoseph.com/2017/04/14/awscli-installtions-issues/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>AWSCLI installtions issues</h1><p class="meta"><time datetime="2017-04-14T12:11:52+00:00">14 April 2017</time> · <a href="/category/aws/">AWS</a>, <a href="/category/technology/">Technology</a></p><div class="content"><p>In case you are trying to install awscli and using cygwin and getting errors.<br/>
+One of the errors that I encountered was<br/>
+aws –version<br/>
+&gt; C:\windows-style-path-to-anaconda\python.exe: can’t open file &gt; ‘cygdrive/c/cygdrive-style-path-to-anaconda/Scripts/aws’:<br/>
+——————-</p>
+<p>The problem is that you have installed awscli in your other python installation, could be windows anaconda.<br/>
+The installation has to be there in cygwin<br/>
+The solution is to install python and pip inside cygwin: Use the below commands</p>
+<p>pip uninstall awscli<br/>
+wget rawgit.com/transcode-open/apt-cyg/master/apt-cyg<br/>
+install apt-cyg /bin<br/>
+apt-cyg install python<br/>
+wget <a href="https://bootstrap.pypa.io/get-pip.py" rel="nofollow">https://bootstrap.pypa.io/get-pip.py</a><br/>
+python get-pip.py<br/>
+pip install awscli</p>
+<p>reference:<br/>
+<a href="http://stackoverflow.com/questions/37149718/aws-cli-in-cygwin-how-to-clean-up-differences-in-windows-and-cygwin-style-path" rel="nofollow">http://stackoverflow.com/questions/37149718/aws-cli-in-cygwin-how-to-clean-up-differences-in-windows-and-cygwin-style-path</a></p>
+</div></article><nav class="pager"><a class="prev" href="/2016/12/18/troubleshooting-websphere-mq-when-connecting-through-oracle-database-gateway/">← Troubleshooting WebSphere MQ when connecting through Oracle Database gateway</a><a class="next" href="/2017/11/15/em-dbconsole-not-starting-and-giving-net-helpmsg-3547/">EM dbconsole not starting and giving NET HELPMSG 3547 →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

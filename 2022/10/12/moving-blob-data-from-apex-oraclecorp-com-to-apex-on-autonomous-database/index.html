@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database · Abhishek Joseph</title>
+<meta name="description" content="Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database The below steps would work for less data may be 1-2Gb. Step 1: Go to Data Workshop as s">
+<link rel="canonical" href="https://abhishekjoseph.com/2022/10/12/moving-blob-data-from-apex-oraclecorp-com-to-apex-on-autonomous-database/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database</h1><p class="meta"><time datetime="2022-10-12T11:41:37+00:00">12 October 2022</time> · <a href="/category/database/">Database</a>, <a href="/category/oracle/">Oracle</a></p><div class="content">
+<p class="wp-block-paragraph">Moving BLOB data from apex.oraclecorp.com to Apex on Autonomous Database</p>
+<p class="wp-block-paragraph">The below steps would work for less data may  be 1-2Gb.</p>
+<p class="wp-block-paragraph"><strong>Step 1:</strong> Go to Data Workshop as show below</p>
+<figure class="wp-block-image size-large"><a href="/assets/images/screen-shot-2022-10-12-at-10.26.29-pm.png"><img alt="" class="wp-image-276" height="1023" loading="lazy" src="/assets/images/screen-shot-2022-10-12-at-10.26.29-pm.png" width="714"/></a></figure>
+<p class="wp-block-paragraph"><strong>Step 2:</strong> Once inside Data workshop, you XML to unload the data to your desktop.</p>
+<p class="wp-block-paragraph"><strong>Step 3</strong>: if you want you can zip the file if the file size is huge. In these cases it will zip to 60-80%, which is really good.</p>
+<p class="wp-block-paragraph"><strong>Step 4</strong>: Go to the new Apex where you want to upload the file.</p>
+<p class="wp-block-paragraph"><strong>Step 5:</strong> Under your workspace, choose “Shared Components”</p>
+<p class="wp-block-paragraph"><strong>Step 6</strong>: Goto “Static Application Files”</p>
+<p class="wp-block-paragraph"><strong>Step 7</strong>: Upload your zip file here</p>
+<p class="wp-block-paragraph"><strong>Step 8</strong>: Once uploaded you will be able to see your file in</p>
+<p class="wp-block-paragraph">select * from apex_application_files</p>
+<p class="wp-block-paragraph">this will confirm that the file has been uploaded in the Apex folder.</p>
+<p class="wp-block-paragraph"><strong>Step 9</strong>: create procedure as shown below</p>
+<pre class="wp-block-preformatted">    create or replace procedure load_xml_to_existing_table(
+    p_xml_content blob,
+    p_table_name  varchar2,
+    p_table_owner varchar2 default sys_context('userenv','current_user' ))
+is
+    l_clob                    clob;
+
+    l_ins_ctx                 dbms_xmlstore.ctxType;
+    l_rows                    number;
+    l_date_format             varchar2(255); 
+
+    l_nls_date_format         varchar2(255);
+    l_nls_timestamp_format    varchar2(255);
+    l_nls_timestamp_tz_format varchar2(255);
+
+    c_nls_date_format         varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss."000"';
+    c_nls_timestamp_format    varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss.FF3';
+    c_nls_timestamp_tz_format varchar2(255) := 'rrrr-MM-dd"T"HH24:mi:ss.FF3 TZR';
+
+    procedure convert_to_clob is
+        l_dest_offset  number := 1;
+        l_src_offset   number := 1;
+        l_lang_context number := dbms_lob.default_lang_ctx;
+        l_warning      number;
+    begin
+        dbms_lob.createtemporary ( l_clob, true );
+
+        dbms_lob.converttoclob(
+            dest_lob      =&gt; l_clob,
+            src_blob      =&gt; p_xml_content,
+            amount        =&gt; dbms_lob.lobmaxsize,
+            dest_offset   =&gt; l_dest_offset,
+            src_offset    =&gt; l_src_offset,
+            blob_csid     =&gt; nls_charset_id('AL32UTF8'),
+            lang_context  =&gt; l_lang_context,
+            warning       =&gt; l_warning );
+
+    end convert_to_clob;
+
+begin
+    convert_to_clob;    
+
+    for c1 in (
+        select parameter, value
+          from nls_session_parameters
+         where parameter in ('NLS_DATE_FORMAT',
+                             'NLS_TIMESTAMP_FORMAT',
+                             'NLS_TIMESTAMP_TZ_FORMAT')) 
+    loop
+        if c1.parameter = 'NLS_DATE_FORMAT'            then 
+            l_nls_date_format         := c1.value;
+        elsif c1.parameter = 'NLS_TIMESTAMP_FORMAT'    then 
+            l_nls_timestamp_format    := c1.value;
+        elsif c1.parameter = 'NLS_TIMESTAMP_TZ_FORMAT' then 
+            l_nls_timestamp_tz_format := c1.value;
+        end if;
+    end loop;
+
+    dbms_session.set_nls( 'NLS_DATE_FORMAT',         
+                          '''' || c_nls_date_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_FORMAT',    
+                          '''' || c_nls_timestamp_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_TZ_FORMAT', 
+                          '''' || c_nls_timestamp_tz_format || '''');
+
+    l_ins_ctx := dbms_xmlstore.newContext( 
+                                   dbms_assert.enquote_name( p_table_owner ) || '.' || 
+                                   dbms_assert.enquote_name( p_table_name ) );
+
+    dbms_xmlstore.setrowtag( l_ins_ctx, 'ROW' );
+    l_rows := dbms_xmlstore.insertxml( l_ins_ctx, l_clob );
+    dbms_xmlstore.closecontext( l_ins_ctx );
+
+    dbms_session.set_nls( 'NLS_DATE_FORMAT',         
+                          '''' || l_nls_date_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_FORMAT',    
+                          '''' || l_nls_timestamp_format || '''');
+    dbms_session.set_nls( 'NLS_TIMESTAMP_TZ_FORMAT', 
+                          '''' || l_nls_timestamp_tz_format || '''');
+
+    if dbms_lob.istemporary( l_clob ) = 1 then
+        dbms_lob.freetemporary( l_clob );
+    end if;
+end load_xml_to_existing_table;
+</pre>
+<p class="wp-block-paragraph"></p>
+<div class="wp-block-syntaxhighlighter-code"><pre class="brush: plain; notranslate">
+declare
+    l_blob blob;
+begin
+    select blob_content
+      into l_blob
+      from apex_application_files
+     where name = :PX_XML_FILE;
+
+    load_xml_to_existing_table( 
+        p_table_name =&gt; :PX_TABLE, 
+        p_xml_content =&gt; l_blob );
+end;
+
+</pre></div>
+<p class="wp-block-paragraph"><strong>Step 10</strong>: Initiate the procedure using the below code. Pass your file name and the table in which you want to insert the data.</p>
+<div class="wp-block-syntaxhighlighter-code"><pre class="brush: plain; notranslate">
+declare
+    l_blob blob;
+begin
+    select blob_content
+      into l_blob
+      from apex_application_files
+     where name = :PX_XML_FILE;
+
+    load_xml_to_existing_table( 
+        p_table_name =&gt; :PX_TABLE, 
+        p_xml_content =&gt; l_blob );
+end;
+
+</pre></div>
+<p class="wp-block-paragraph">Step 11: Query the table to see if the load has completed. <strong>Finish</strong>.</p>
+<p class="wp-block-paragraph"></p>
+<p class="wp-block-paragraph">reference: <a href="https://blogs.oracle.com/apex/post/load-data-into-existing-tables-with-apex-191" rel="nofollow">https://blogs.oracle.com/apex/post/load-data-into-existing-tables-with-apex-191</a></p>
+<p class="wp-block-paragraph"></p>
+</div></article><nav class="pager"><a class="prev" href="/2021/09/12/human-tendency-to-make-one-sided-comparisons/">← Human Tendency to make one sided comparisons</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>

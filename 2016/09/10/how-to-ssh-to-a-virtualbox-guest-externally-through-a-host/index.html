@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to SSH to a VirtualBox guest externally through a host? · Abhishek Joseph</title>
+<meta name="description" content="Faced a lot of issues when I was trying to harden Metasploitable-2. One of the things that I learned was ‘how to SSH into a VirtualBox host’. The Metasploitable">
+<link rel="canonical" href="https://abhishekjoseph.com/2016/09/10/how-to-ssh-to-a-virtualbox-guest-externally-through-a-host/">
+<link rel="alternate" type="application/rss+xml" title="Abhishek Joseph" href="/feed.xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap"><a class="brand" href="/">Abhishek Joseph</a><nav><a href="/">Home</a><a href="/about/">About</a></nav></div></header>
+<main class="wrap ">
+<article class="post"><h1>How to SSH to a VirtualBox guest externally through a host?</h1><p class="meta"><time datetime="2016-09-10T14:36:21+00:00">10 September 2016</time> · <a href="/category/aws/">AWS</a>, <a href="/category/virtualbox/">VirtualBox</a></p><div class="content"><p>Faced a lot of issues when I was trying to harden Metasploitable-2. One of the things that I learned was ‘how to SSH into a VirtualBox host’. The Metasploitable cli is not upto the mark :(.</p>
+<p>Below are the steps which worked for me. Thanks Google :).</p>
+<p>Go into VirtualBox.<br/>
+Select your Host and click on “Settings”</p>
+<p><img alt="meta1" class="alignnone size-full wp-image-165" height="204" loading="lazy" src="/assets/images/meta1.png" width="496"/></p>
+<p>Click on Network –&gt; Click on Advanced –&gt; Click on Port Forwarding and then add the SSH entry as shown below.<img alt="meta-2" class="alignnone size-full wp-image-169" height="768" loading="lazy" src="/assets/images/meta-2.png" width="1366"/></p>
+<p>Got into VM CLI and install SSH Server:</p>
+<p><img alt="meta-3" class="alignnone size-full wp-image-170" height="72" loading="lazy" src="/assets/images/meta-3.png" width="712"/></p>
+<p><em>sudo apt-get install openssh-server</em></p>
+<p>Click OK and Save your settings. Reboot your VM.<br/>
+Install Putty client and connect as shown below:</p>
+<p><img alt="meta-4" class="alignnone size-full wp-image-171" height="186" loading="lazy" src="/assets/images/meta-4.png" width="450"/></p>
+<p>Use your id/pwd when prompted.</p>
+<p> </p>
+<p>Hope the steps are clear.</p>
+<p> </p>
+</div></article><nav class="pager"><a class="prev" href="/2016/07/29/fired/">← Fired</a><a class="next" href="/2016/10/24/when-i-read-your-post/">When I read your post →</a></nav>
+</main>
+<footer class="site-footer"><div class="wrap">© 2015–2026 Abhishek Joseph · <a href="/feed.xml">RSS</a></div></footer>
+</body>
+</html>
