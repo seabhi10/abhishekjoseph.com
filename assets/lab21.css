@@ -573,6 +573,8 @@ a.product-card .more::after,
 
 /* Blog listing on the personal site */
 .blog-list { padding-bottom: 1rem; }
+.blog-list .intro-copy { margin-bottom: 2rem; }
+.blog-list .intro-copy a { font-weight: 500; }
 .blog-list .year {
   font-family: var(--serif);
   font-weight: 500;
